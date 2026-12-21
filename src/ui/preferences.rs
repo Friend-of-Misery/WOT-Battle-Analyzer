@@ -80,7 +80,7 @@ impl Preferences {
         } else {
             17.
         };
-        prefs.view = prefs.view.min(11);
+        prefs.view = prefs.view.min(super::VIEWS.len() - 1);
         if prefs.view == 8 && !prefs.sql_enabled {
             prefs.view = 5;
         }

@@ -15,11 +15,16 @@ use wot_insights::{
     vehicles,
 };
 
-pub(super) const ACCENT: Color32 = Color32::from_rgb(65, 190, 255);
-pub(super) const GREEN: Color32 = Color32::from_rgb(55, 235, 115);
-pub(super) const RED: Color32 = Color32::from_rgb(255, 100, 105);
-const MUTED: Color32 = Color32::from_rgb(190, 201, 216);
-const VIEWS: [&str; 12] = [
+pub(super) const ACCENT: Color32 = Color32::from_rgb(78, 176, 255);
+pub(super) const GREEN: Color32 = Color32::from_rgb(72, 214, 140);
+pub(super) const RED: Color32 = Color32::from_rgb(255, 112, 122);
+pub(super) const CANVAS: Color32 = Color32::from_rgb(18, 21, 27);
+pub(super) const SIDEBAR: Color32 = Color32::from_rgb(13, 16, 21);
+pub(super) const CARD: Color32 = Color32::from_rgb(30, 36, 45);
+pub(super) const BORDER: Color32 = Color32::from_rgb(52, 62, 76);
+const MUTED: Color32 = Color32::from_rgb(168, 180, 196);
+const TEXT: Color32 = Color32::from_rgb(236, 240, 246);
+const VIEWS: [&str; 13] = [
     "Übersicht",
     "Panzer",
     "Gefechte",
@@ -32,6 +37,13 @@ const VIEWS: [&str; 12] = [
     "Schaden",
     "Spielersuche",
     "Info",
+    "Gefechtsauswertung",
+];
+const NAV: &[(&str, &[usize])] = &[
+    ("Auswertung", &[0, 1, 2, 12, 3, 4]),
+    ("Begegnungen", &[9, 10]),
+    ("Wirtschaft", &[6]),
+    ("Verwaltung", &[7, 8, 5, 11]),
 ];
 
 pub fn configure(ctx: &egui::Context) {
@@ -60,14 +72,36 @@ pub fn configure(ctx: &egui::Context) {
     }
     let mut style = (*ctx.style()).clone();
     style.visuals = egui::Visuals::dark();
-    style.visuals.panel_fill = Color32::from_rgb(27, 30, 35);
-    style.visuals.window_fill = Color32::from_rgb(32, 36, 42);
-    style.visuals.override_text_color = Some(Color32::from_rgb(237, 241, 247));
+    style.visuals.panel_fill = CANVAS;
+    style.visuals.window_fill = CARD;
+    style.visuals.window_stroke = Stroke::new(1_f32, BORDER);
+    style.visuals.window_corner_radius = egui::CornerRadius::same(8);
+    style.visuals.menu_corner_radius = egui::CornerRadius::same(8);
+    style.visuals.extreme_bg_color = Color32::from_rgb(10, 12, 16);
+    style.visuals.faint_bg_color = Color32::from_rgb(36, 43, 54);
+    style.visuals.code_bg_color = Color32::from_rgb(14, 17, 22);
+    style.visuals.override_text_color = Some(TEXT);
     style.visuals.weak_text_color = Some(MUTED);
     style.visuals.hyperlink_color = ACCENT;
-    style.visuals.selection.bg_fill = Color32::from_rgb(48, 87, 116);
-    style.spacing.item_spacing = Vec2::new(9., 7.);
-    style.spacing.button_padding = Vec2::new(11., 6.);
+    style.visuals.selection.bg_fill = Color32::from_rgb(32, 68, 98);
+    style.visuals.selection.stroke = Stroke::new(1_f32, ACCENT);
+    let radius = egui::CornerRadius::same(6);
+    for visuals in [
+        &mut style.visuals.widgets.noninteractive,
+        &mut style.visuals.widgets.inactive,
+        &mut style.visuals.widgets.hovered,
+        &mut style.visuals.widgets.active,
+        &mut style.visuals.widgets.open,
+    ] {
+        visuals.corner_radius = radius;
+    }
+    style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(38, 45, 56);
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1_f32, BORDER);
+    style.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(46, 62, 80);
+    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1_f32, ACCENT);
+    style.visuals.widgets.active.weak_bg_fill = Color32::from_rgb(32, 68, 98);
+    style.spacing.item_spacing = Vec2::new(10., 8.);
+    style.spacing.button_padding = Vec2::new(12., 6.);
     ctx.set_style(style);
     typography(ctx, 17.);
 }
@@ -115,6 +149,58 @@ pub(super) fn tank_name(tank: &str) -> String {
         .map(|(_, name)| name)
         .unwrap_or(tank);
     tank.replace('_', " ")
+}
+pub(super) fn surface<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(CARD)
+        .stroke(Stroke::new(1_f32, BORDER))
+        .corner_radius(8.)
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| body(ui))
+        .inner
+}
+fn nav_item(ui: &mut egui::Ui, selected: bool, label: &str) -> bool {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 32.), egui::Sense::click());
+    let fill = if selected {
+        Color32::from_rgb(28, 58, 82)
+    } else if response.hovered() {
+        Color32::from_rgb(32, 39, 50)
+    } else {
+        Color32::TRANSPARENT
+    };
+    if fill != Color32::TRANSPARENT {
+        ui.painter().rect_filled(rect, 6., fill);
+    }
+    if selected {
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(rect.min, Vec2::new(3., rect.height())),
+            2.,
+            ACCENT,
+        );
+    }
+    ui.painter().text(
+        rect.left_center() + Vec2::new(14., 0.),
+        egui::Align2::LEFT_CENTER,
+        crate::i18n::text(label),
+        egui::FontId::proportional(15.),
+        if selected { TEXT } else { MUTED },
+    );
+response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+fn page_header(ui: &mut egui::Ui, title: &str, detail: Option<String>) {
+    ui.horizontal(|ui| {
+        ui.heading(crate::i18n::rich(title));
+        if let Some(detail) = detail {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(crate::i18n::widget(RichText::new(detail).color(MUTED)));
+            });
+        }
+    });
+    ui.separator();
+    ui.add_space(4.);
 }
 fn wr_color(wr: Option<f64>) -> Color32 {
     match wr {
@@ -180,6 +266,7 @@ use wot_insights::scan::Loaded;
 type CleanupResult = Result<(usize, u64, Vec<String>)>;
 
 pub struct App {
+    pub(crate) logo: Option<egui::TextureHandle>,
     preferences: Preferences,
     settings_path: PathBuf,
     database: PathBuf,
@@ -197,6 +284,7 @@ pub struct App {
     page: usize,
     selected: Option<String>,
     details: crate::details_view::State,
+    match_view: crate::match_view::State,
     cleanup_candidates: Vec<wot_insights::archive::Candidate>,
     cleanup_folder: String,
     cleanup_confirmed: bool,
@@ -227,6 +315,7 @@ impl App {
         }
 
         let mut app = Self {
+            logo: None,
             preferences,
             settings_path,
             database,
@@ -253,6 +342,7 @@ impl App {
             page: 0,
             selected: None,
             details: Default::default(),
+            match_view: Default::default(),
             cleanup_candidates: Vec::new(),
             cleanup_folder: String::new(),
             cleanup_confirmed: false,
@@ -279,99 +369,167 @@ impl App {
             typography(ctx, self.preferences.font_size);
         }
         let previous = self.preferences.clone();
-        egui::TopBottomPanel::top("navigation").show(ctx, |ui| {
-            ui.add_space(5.);
-            ui.horizontal(|ui| {
-                ui.label(crate::i18n::widget(
-                    RichText::new(wot_insights::brand::NAME).size(23.).strong(),
-                ));
-                ui.label(crate::i18n::widget(
-                    RichText::new(wot_insights::tr_format!(
-                        "{}  /  LOKALE STATISTIK",
-                        env!("CARGO_PKG_VERSION")
-                    ))
-                    .small()
-                    .color(MUTED),
-                ));
-            });
-            ui.horizontal_wrapped(|ui| {
-                for i in [0, 1, 2, 9, 10, 6, 3, 4, 7, 8, 5, 11] {
-                    if i == 8 && !self.preferences.sql_enabled {
-                        continue;
+        egui::SidePanel::left("navigation")
+            .exact_width(248.)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(SIDEBAR)
+                    .inner_margin(egui::Margin::symmetric(12, 10)),
+            )
+            .show(ctx, |ui| {
+                ui.add_space(4.);
+                ui.horizontal(|ui| {
+                    if let Some(logo) = &self.logo {
+                        ui.image((logo.id(), Vec2::splat(32.)));
                     }
-                    ui.selectable_value(
-                        &mut self.preferences.view,
-                        i,
-                        crate::i18n::widget(VIEWS[i]),
+                    ui.vertical(|ui| {
+                        ui.label(crate::i18n::widget(
+                            RichText::new(wot_insights::brand::NAME).size(15.).strong(),
+                        ));
+                        ui.label(crate::i18n::widget(
+                            RichText::new(env!("CARGO_PKG_VERSION")).small().color(MUTED),
+                        ));
+                    });
+                });
+                ui.add_space(8.);
+                egui::ScrollArea::vertical()
+                    .id_salt("nav_scroll")
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.;
+                        for (section, views) in NAV {
+                            ui.add_space(10.);
+                            ui.label(crate::i18n::widget(
+                                RichText::new(crate::i18n::text(*section))
+                                    .small()
+                                    .strong()
+                                    .color(ACCENT),
+                            ));
+                            for view in *views {
+                                if *view == 8 && !self.preferences.sql_enabled {
+                                    continue;
+                                }
+                                if nav_item(ui, self.preferences.view == *view, VIEWS[*view]) {
+                                    self.preferences.view = *view;
+                                }
+                            }
+                        }
+                    });
+            });
+        egui::TopBottomPanel::bottom("status")
+            .frame(
+                egui::Frame::new()
+                    .fill(SIDEBAR)
+                    .inner_margin(egui::Margin::symmetric(14, 8)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let (label, color) = if self.import_failed {
+                        ("● Importfehler", RED)
+                    } else if self.receiver.is_some() {
+                        ("● Aktualisiere …", ACCENT)
+                    } else if self.preferences.automatic {
+                        ("● Import aktiv", GREEN)
+                    } else {
+                        ("● Pausiert", MUTED)
+                    };
+                    ui.colored_label(
+                        color,
+                        egui::RichText::from(crate::i18n::rich(label)).strong(),
                     );
-                }
+                    ui.separator();
+                    ui.label(crate::i18n::widget(&self.message));
+                    if let Some(time) = &self.last_success {
+                        ui.weak(wot_insights::tr_format!("Stand {time}"));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(
+                                self.receiver.is_none(),
+                                egui::Button::new(crate::i18n::widget("Jetzt einlesen")),
+                            )
+                            .clicked()
+                        {
+                            self.scan();
+                        }
+                    });
+                });
             });
-            ui.add_space(3.);
-        });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let (label, color) = if self.import_failed {
-                    ("● Importfehler", RED)
-                } else if self.receiver.is_some() {
-                    ("● Aktualisiere …", ACCENT)
-                } else if self.preferences.automatic {
-                    ("● Import aktiv", GREEN)
-                } else {
-                    ("● Pausiert", MUTED)
-                };
-                ui.colored_label(
-                    color,
-                    egui::RichText::from(crate::i18n::rich(label)).strong(),
-                );
-                ui.separator();
-                ui.label(crate::i18n::widget(&self.message));
-                if let Some(time) = &self.last_success {
-                    ui.weak(wot_insights::tr_format!("Stand {time}"));
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(CANVAS)
+                    .inner_margin(egui::Margin::symmetric(16, 12)),
+            )
+            .show(ctx, |ui| {
+            let analysis = !matches!(self.preferences.view, 5 | 7 | 8 | 9 | 10 | 11);
+            if !analysis {
+                page_header(ui, VIEWS[self.preferences.view], None);
+                match self.preferences.view {
+                    11 => self.info(ui),
+                    5 => self.settings(ui),
+                    7 => self.replay_archive(ui),
+                    8 => self.sql.show(ui, &self.database),
+                    9 => self.damage_view.show(ui, &self.database, true, &mut self.selected),
+                    _ => self.player_view.show(ui, &self.database, false, &mut self.selected),
                 }
-                if ui
-                    .add_enabled(
-                        self.receiver.is_none(),
-                        egui::Button::new(crate::i18n::widget("Jetzt einlesen")),
-                    )
-                    .clicked()
-                {
-                    self.scan();
-                }
-            });
-        });
-        if !matches!(self.preferences.view, 5 | 7 | 8 | 9 | 10 | 11) {
-            egui::TopBottomPanel::top("filters")
-                .show(ctx, |ui| filters(ui, &self.battles, &mut self.preferences));
-        }
-        egui::CentralPanel::default().show(ctx,|ui|{
-            if self.preferences.view==11 {self.info(ui); return;}
-            if self.preferences.view==5 {self.settings(ui); return;}
-            if self.preferences.view==7 {self.replay_archive(ui); return;}
-            if self.preferences.view==8 {self.sql.show(ui, &self.database); return;}
-            if self.preferences.view==9 {self.damage_view.show(ui, &self.database, true, &mut self.selected); return;}
-            if self.preferences.view==10 {self.player_view.show(ui, &self.database, false, &mut self.selected); return;}
-            let filtered=analysis::filter(&self.battles,&self.preferences.filter,&self.preferences.favorites,Local::now().date_naive());
-            let total=stats::summarize(filtered.iter().copied());
-            ui.horizontal(|ui|{
-                ui.heading(crate::i18n::rich(VIEWS[self.preferences.view]));
-                ui.label(crate::i18n::widget(RichText::new(wot_insights::tr_format!("{} Gefechte · {} Endergebnisse · {} offen",total.count,total.known_results,total.count-total.known_results)).color(MUTED)));
-            });
-            ui.weak(crate::i18n::rich("Zufallsgefechte aus deinen gespeicherten Replays – keine vollständige Kontostatistik."));
+                return;
+            }
+            let filtered = analysis::filter(
+                &self.battles,
+                &self.preferences.filter,
+                &self.preferences.favorites,
+                Local::now().date_naive(),
+            );
+            let total = stats::summarize(filtered.iter().copied());
+            page_header(
+                ui,
+                VIEWS[self.preferences.view],
+                Some(wot_insights::tr_format!(
+                    "{} Gefechte · {} Endergebnisse · {} offen",
+                    total.count,
+                    total.known_results,
+                    total.count - total.known_results
+                )),
+            );
+            ui.weak(crate::i18n::rich(
+                "Zufallsgefechte aus deinen gespeicherten Replays – keine vollständige Kontostatistik.",
+            ));
             ui.add_space(8.);
-            if filtered.is_empty(){ui.label(crate::i18n::widget("Keine Gefechte für diese Filter. Zeitraum, Favoriten und Datenquelle prüfen."));return;}
+            surface(ui, |ui| filters(ui, &self.battles, &mut self.preferences));
+            ui.add_space(10.);
+            if filtered.is_empty() {
+                ui.label(crate::i18n::widget(
+                    "Keine Gefechte für diese Filter. Zeitraum, Favoriten und Datenquelle prüfen.",
+                ));
+                return;
+            }
             match self.preferences.view {
                 0=>overview(ui,&filtered,&total,&mut self.selected),
                 1=>tank_table(ui,&filtered,&mut self.preferences,&mut self.tank_sort),
-                2=>battle_table(ui,&filtered,&mut self.preferences.columns,&mut self.battle_sort,&mut self.page,&mut self.selected),
-                3=>{
-                    ui.horizontal_wrapped(|ui|{
-                        ui.selectable_value(&mut self.preferences.map_mode,0,crate::i18n::widget("Karte × Klasse"));
-                        ui.selectable_value(&mut self.preferences.map_mode,1,crate::i18n::widget("Karten-Rangliste"));
-                        ui.separator();ui.label(crate::i18n::widget("Mind. Endergebnisse"));ui.add(egui::DragValue::new(&mut self.preferences.minimum).range(1..=500));
+                2 => battle_table(
+                    ui,
+                    &filtered,
+                    &mut self.preferences.columns,
+                    &mut self.battle_sort,
+                    &mut self.page,
+                    &mut self.selected,
+                ),
+                3 => {
+                    surface(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.selectable_value(&mut self.preferences.map_mode, 0, crate::i18n::widget("Karte × Klasse"));
+                            ui.selectable_value(&mut self.preferences.map_mode, 1, crate::i18n::widget("Karten-Rangliste"));
+                            ui.separator();
+                            ui.label(crate::i18n::widget("Mind. Endergebnisse"));
+                            ui.add(egui::DragValue::new(&mut self.preferences.minimum).range(1..=500));
+                        });
                     });
+                    ui.add_space(8.);
                     if self.preferences.map_mode==0{crate::maps_view::heatmap(ui,&filtered,self.preferences.minimum,&mut self.preferences.map_metric);}
                     else{crate::maps_view::ranking(ui,&filtered,self.preferences.minimum);}
                 }
+                12=>self.match_view.show(ui,&self.database,&filtered,&mut self.selected),
                 6=>finance_view(ui,&filtered,&total,&mut self.preferences,&mut self.finance_sort),
                 _=>trend_view(ui,&filtered,&mut self.preferences.trend_metric),
             }
@@ -393,7 +551,7 @@ impl App {
                             "Zusammenfassung & Credits-Abrechnung",
                         ))
                         .default_open(false)
-                        .show(ui, |ui| battle_details(ui, battle));
+                        .show(ui, |ui| battle_details(ui, battle, self.details.total_xp()));
                     });
                 if !open {
                     self.selected = None;

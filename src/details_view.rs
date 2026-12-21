@@ -3,10 +3,19 @@ use eframe::egui::{self, RichText};
 use serde_json::Value;
 use std::{path::Path, sync::mpsc};
 use wot_insights::{
-    replay::Battle,
+    replay::{Battle, single_vehicle_result},
     replay_data::{self, Document},
     store::Store,
 };
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Tab {
+    #[default]
+    Overview,
+    Participants,
+    OwnValues,
+    Original,
+}
 
 #[derive(Default)]
 pub struct State {
@@ -16,9 +25,8 @@ pub struct State {
     error: Option<String>,
     search: String,
     binary_page: usize,
-    tab: usize,
+    tab: Tab,
     hide_explanations: bool,
-    technical_names: bool,
     participant_sort: ParticipantSort,
 }
 
@@ -55,6 +63,12 @@ impl State {
         }
     }
 
+    pub fn total_xp(&self) -> Option<i64> {
+        let result = self.document.as_ref()?.blocks.get(1)?;
+        let (_, stats) = single_vehicle_result(result)?;
+        stats["xp"].as_i64()
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, battle: &Battle) {
         ui.heading(crate::i18n::rich(crate::ui::tank_name(&battle.tank)));
         ui.horizontal_wrapped(|ui| {
@@ -80,21 +94,18 @@ impl State {
         });
         ui.add_space(12.);
         ui.horizontal_wrapped(|ui| {
-            for (index, label) in [
-                "Übersicht",
-                "Eigene Werte",
-                "Gefecht & Teilnehmer",
-                "Originaldaten",
-            ]
-            .iter()
-            .enumerate()
-            {
-                ui.selectable_value(&mut self.tab, index, crate::i18n::widget(*label));
+            for (tab, label) in [
+                (Tab::Overview, "Übersicht"),
+                (Tab::Participants, "Gefecht & Teilnehmer"),
+                (Tab::OwnValues, "Eigene Werte"),
+                (Tab::Original, "Originaldaten"),
+            ] {
+                ui.selectable_value(&mut self.tab, tab, crate::i18n::widget(label));
             }
         });
         ui.separator();
-        if self.tab == 0 {
-            overview(ui, battle);
+        if self.tab == Tab::Overview {
+            overview(ui, battle, self.total_xp());
             return;
         }
         if self.receiver.is_some() {
@@ -115,10 +126,14 @@ impl State {
         let Some(document) = &self.document else {
             return;
         };
+        if self.tab == Tab::OwnValues {
+            own_values(ui, battle, document);
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.search)
-                    .hint_text(crate::i18n::widget(if self.tab == 2 {
+                    .hint_text(crate::i18n::widget(if self.tab == Tab::Participants {
                         "Spieler / Panzer"
                     } else {
                         "Feldname, Wert oder Bedeutung …"
@@ -128,12 +143,22 @@ impl State {
             if ui.button(crate::i18n::widget("Suche leeren")).clicked() {
                 self.search.clear();
             }
-            if self.tab == 3 && ui.button(crate::i18n::widget("JSON kopieren")).clicked() {
+            if self.tab == Tab::Original
+                && ui.button(crate::i18n::widget("JSON kopieren")).clicked()
+            {
                 ui.ctx()
                     .copy_text(serde_json::to_string_pretty(&document.blocks).unwrap_or_default());
             }
         });
-        if self.tab == 2 {
+        if self.tab == Tab::Participants {
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::widget("Erfahrung gesamt"));
+                ui.strong(
+                    self.total_xp()
+                        .map(|n| grouped(&n.to_string()))
+                        .unwrap_or_else(|| "–".into()),
+                );
+            });
             participant_table(
                 ui,
                 document,
@@ -149,44 +174,13 @@ impl State {
                 crate::i18n::widget("Erklärungen anzeigen"),
             );
             self.hide_explanations = !explanations;
-            ui.checkbox(
-                &mut self.technical_names,
-                crate::i18n::widget("Technische Feldnamen"),
-            );
         });
         let search = self.search.trim().to_lowercase();
         let options = Options {
             explanations: !self.hide_explanations,
-            technical: self.technical_names || self.tab == 3,
         };
         ui.add_space(8.);
-        if self.tab == 1 && search.is_empty() {
-            own_groups(ui, document, options);
-            return;
-        }
-        if self.tab == 1
-            && let Some(result) = document.blocks.get(1)
-        {
-            let result = if result.is_array() {
-                &result[0]
-            } else {
-                result
-            };
-            if let Some(personal) = result.get("personal") {
-                egui::CollapsingHeader::new(crate::i18n::widget(
-                    "Eigene Ergebnisdaten – alle Werte erklärt",
-                ))
-                .id_salt("own_explained_results")
-                .default_open(true)
-                .show(ui, |ui| {
-                    tree(ui, "personal", personal, "own", &search, true, options)
-                });
-            }
-        }
         for (index, block) in document.blocks.iter().enumerate() {
-            if self.tab == 1 {
-                continue;
-            }
             let name = match index {
                 0 => "Gefechtsbeginn, Karte, Server und Teilnehmer".to_owned(),
                 1 => "Vollständige Endergebnisse – eigene Daten, Teams und alle Teilnehmer"
@@ -210,9 +204,6 @@ impl State {
                     options,
                 )
             });
-        }
-        if self.tab != 3 {
-            return;
         }
         egui::CollapsingHeader::new(crate::i18n::widget("Dateiinformationen")).show(ui, |ui| {
             ui.label(wot_insights::tr_format!("Quelle: {}", document.source));
@@ -243,10 +234,9 @@ impl State {
 #[derive(Clone, Copy)]
 struct Options {
     explanations: bool,
-    technical: bool,
 }
 
-fn overview(ui: &mut egui::Ui, battle: &Battle) {
+fn overview(ui: &mut egui::Ui, battle: &Battle, total_xp: Option<i64>) {
     let metrics = [
         ("Schaden", battle.damage),
         ("Assist", battle.assist),
@@ -350,13 +340,19 @@ fn overview(ui: &mut egui::Ui, battle: &Battle) {
                         "Für dieses Gefecht liegt noch keine Credits-Abrechnung vor.",
                     ));
                 }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(crate::i18n::widget("Erfahrung gesamt"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.strong(crate::i18n::rich(
+                            total_xp
+                                .map(|n| grouped(&n.to_string()))
+                                .unwrap_or_else(|| "–".into()),
+                        ));
+                    });
+                });
             });
     });
-    ui.add_space(14.);
-    ui.strong(crate::i18n::rich(
-        "Alle weiteren Werte findest du unter „Eigene Werte“.",
-    ));
-    ui.weak(crate::i18n::rich("Dort sind Schaden, Verdienst, Erfahrung und Fortschritt thematisch gruppiert. Teilnehmerdaten und vollständige Originaldaten haben eigene Bereiche."));
 }
 
 #[derive(Default)]
@@ -410,7 +406,7 @@ fn participant_table(
         real: String,
         relation: &'static str,
         tank: String,
-        values: [Option<i64>; 4],
+        values: [Option<i64>; 5],
         survived: Option<bool>,
         own: bool,
         group: usize,
@@ -485,6 +481,7 @@ fn participant_table(
                 total("damageDealt"),
                 assist,
                 total("kills"),
+                total("xp"),
                 total("mileage"),
             ],
             survived: replay_data::survived(records),
@@ -500,12 +497,12 @@ fn participant_table(
             1 => a.real.to_lowercase().cmp(&b.real.to_lowercase()),
             2 => a.relation.cmp(b.relation),
             3 => a.tank.to_lowercase().cmp(&b.tank.to_lowercase()),
-            4..=7 => compare_optional(
+            4..=8 => compare_optional(
                 a.values[sorting.column - 4],
                 b.values[sorting.column - 4],
                 sorting.descending,
             ),
-            8 => compare_optional(a.survived, b.survived, sorting.descending),
+            9 => compare_optional(a.survived, b.survived, sorting.descending),
             _ => std::cmp::Ordering::Equal,
         };
         let order = if sorting.descending && sorting.column < 4 {
@@ -534,7 +531,7 @@ fn participant_table(
         .id_salt("participant_comparison_scroll")
         .show(ui, |ui| {
             egui::Grid::new("participant_comparison")
-                .num_columns(9)
+                .num_columns(10)
                 .min_row_height(30.)
                 .spacing([16., 8.])
                 .with_row_color(move |row, _| {
@@ -554,6 +551,7 @@ fn participant_table(
                         "Schaden",
                         "Assist",
                         "Abschüsse",
+                        "Basis-XP",
                         "Fahrstrecke",
                         "Überlebt",
                     ]
@@ -638,148 +636,77 @@ fn participant_fill(group: usize, darker: bool) -> egui::Color32 {
     }
 }
 
-fn category(key: &str) -> usize {
-    let key = key.to_lowercase();
-    if key.contains("credit")
-        || key.contains("cost")
-        || key.contains("gold")
-        || key.contains("crystal")
-        || key.contains("coin")
-        || key == "repair"
-        || key == "currencies"
-    {
-        0
-    } else if key.contains("damage")
-        || key.contains("hit")
-        || key.contains("shot")
-        || key.contains("pierc")
-        || key.contains("kill")
-        || key.contains("stun")
-        || key.contains("spotted")
-    {
-        1
-    } else if key.contains("health")
-        || key.contains("death")
-        || key.contains("lifetime")
-        || key.contains("mileage")
-        || key.contains("suicide")
-        || key.contains("leave")
-        || key.contains("watched")
-        || key.contains("respawn")
-        || key.contains("rollout")
-    {
-        2
-    } else if key.contains("xp") || key.contains("premium") || key.contains("wotplus") {
-        3
-    } else if key.contains("quest")
-        || key.contains("battlepass")
-        || key.contains("achievement")
-        || key.contains("mastery")
-        || key.contains("marks")
-        || key.contains("rating")
-        || key.contains("progress")
-        || key.starts_with("bp")
-        || key.contains("dossier")
-        || key.contains("reward")
-        || key.contains("rank")
-    {
-        4
-    } else if key.contains("capture")
-        || key.contains("flag")
-        || key.contains("resource")
-        || key.contains("defend")
-        || key.contains("winpoint")
-        || key.contains("destructible")
-    {
-        5
-    } else {
-        6
-    }
-}
-
-fn own_groups(ui: &mut egui::Ui, document: &Document, options: Options) {
-    let Some(result) = document.blocks.get(1) else {
-        ui.weak(crate::i18n::rich("Dieses Replay enthält noch kein Endergebnis. Informationen zum Gefechtsbeginn findest du unter „Gefecht & Teilnehmer“."));
-        return;
+fn own_values(ui: &mut egui::Ui, battle: &Battle, document: &Document) {
+    let stats = document
+        .blocks
+        .get(1)
+        .and_then(single_vehicle_result)
+        .map(|(_, stats)| stats);
+    let stat = |key: &str| stats.and_then(|values| values[key].as_i64());
+    let economy = battle.economy.as_ref();
+    let combat = [
+        ("Schaden", battle.damage),
+        ("Abschüsse", battle.kills),
+        ("Schüsse", battle.shots),
+        ("Direkte Treffer", battle.hits),
+        ("Durchschläge", battle.penetrations),
+        (
+            "Sprengwirkungstreffer",
+            battle.explosion_hits.or_else(|| stat("explosionHits")),
+        ),
+        ("Erhaltener Schaden", battle.received),
+        ("Durch Panzerung geblockt", stat("damageBlockedByArmor")),
+    ];
+    let assistance = [
+        ("Assist", battle.assist),
+        ("Assist durch Aufklärung", stat("damageAssistedRadio")),
+        ("Assist durch Ketten", stat("damageAssistedTrack")),
+        ("Assist durch Betäubung", stat("damageAssistedStun")),
+        ("Aufgeklärte Gegner", stat("spotted")),
+    ];
+    let earnings = [
+        ("Basis-XP", battle.base_xp),
+        ("Erfahrung gesamt", stat("xp")),
+        ("Freie Erfahrung", stat("freeXP")),
+        ("Einnahmen", economy.and_then(|e| e.gross)),
+        ("Ausgaben", economy.and_then(|e| e.expenses()).map(|n| -n)),
+        ("Bilanz", economy.and_then(|e| e.net())),
+    ];
+    ui.add_space(8.);
+    let sections = [
+        ("Treffer & Überleben", combat.as_slice()),
+        ("Assist", assistance.as_slice()),
+        ("Erfahrung & Verdienst", earnings.as_slice()),
+    ];
+    let render_section = |ui: &mut egui::Ui, title, values: &[(&str, Option<i64>)]| {
+        ui.strong(crate::i18n::rich(title));
+        ui.add_space(4.);
+        egui::Grid::new(("own_values", title))
+            .num_columns(2)
+            .min_row_height(24.)
+            .striped(true)
+            .show(ui, |ui| {
+                for &(label, value) in values {
+                    ui.label(crate::i18n::widget(label));
+                    ui.strong(
+                        value
+                            .map(|n| grouped(&n.to_string()))
+                            .unwrap_or_else(|| "–".into()),
+                    );
+                    ui.end_row();
+                }
+            });
     };
-    let result = if result.is_array() {
-        &result[0]
-    } else {
-        result
-    };
-    let Some(personal) = result.get("personal").and_then(Value::as_object) else {
-        ui.weak(crate::i18n::rich(
-            "Keine persönlichen Ergebnisdaten in diesem Replay vorhanden.",
-        ));
-        return;
-    };
-    for (dataset, values) in personal {
-        let Some(fields) = values.as_object() else {
-            tree(
-                ui,
-                dataset,
-                values,
-                &wot_insights::tr_format!("own/{dataset}"),
-                "",
-                false,
-                options,
-            );
-            continue;
-        };
-        if personal.len() > 1 {
-            ui.add_space(8.);
-            ui.strong(crate::i18n::rich(if dataset == "avatar" {
-                "Spielerbezogene Werte".into()
-            } else {
-                wot_insights::tr_format!("Fahrzeugwerte · Datensatz {dataset}")
-            }));
-        }
-        for (group, title) in [
-            "Einnahmen, Boni & Kosten",
-            "Schaden, Treffer & Aufklärung",
-            "Überleben & Bewegung",
-            "Erfahrung & Kontoboni",
-            "Auszeichnungen, Aufgaben & Fortschritt",
-            "Basen & besondere Ziele",
-            "Weitere Angaben",
-        ]
-        .iter()
-        .enumerate()
-        {
-            let entries: Vec<_> = fields
-                .iter()
-                .filter(|(key, _)| category(key) == group)
-                .collect();
-            if entries.is_empty() {
-                continue;
+    if ui.available_width() >= 780. {
+        ui.columns(sections.len(), |columns| {
+            for (column, (title, values)) in columns.iter_mut().zip(sections) {
+                render_section(column, title, values);
             }
-            ui.add_space(6.);
-            egui::Frame::group(ui.style())
-                .inner_margin(10.)
-                .show(ui, |ui| {
-                    egui::CollapsingHeader::new(crate::i18n::widget(
-                        RichText::new(wot_insights::tr_format!(
-                            "{title}   ·   {} Werte",
-                            entries.len()
-                        ))
-                        .strong(),
-                    ))
-                    .id_salt(("group", dataset, group))
-                    .default_open(group < 2 && dataset != "avatar")
-                    .show(ui, |ui| {
-                        for (key, value) in entries {
-                            tree(
-                                ui,
-                                key,
-                                value,
-                                &wot_insights::tr_format!("own/{dataset}/{key}"),
-                                "",
-                                false,
-                                options,
-                            );
-                        }
-                    });
-                });
+        });
+    } else {
+        for (title, values) in sections {
+            render_section(ui, title, values);
+            ui.add_space(8.);
         }
     }
 }
@@ -936,7 +863,7 @@ fn tree(
             if options.explanations {
                 ui.weak(crate::i18n::rich(replay_data::explanation(key)));
             }
-            if options.technical && label(key) != key {
+            if label(key) != key {
                 ui.monospace(key);
             }
             let child_search = if !search.is_empty()
@@ -989,7 +916,7 @@ fn tree(
                         RichText::new(crate::i18n::text(label(key))).strong(),
                     ))
                     .on_hover_text(crate::i18n::widget(key));
-                    if options.technical && label(key) != key {
+                    if label(key) != key {
                         ui.label(crate::i18n::widget(
                             RichText::new(crate::i18n::text(key))
                                 .small()
@@ -1028,7 +955,7 @@ mod tests {
     #[test]
     fn participant_tab_renders_table_and_filters_without_raw_tree() {
         let header = serde_json::json!({"dateTime":"10.11.2026 19:00:00","playerID":42,"playerName":"Me","playerVehicle":"usa-A07_T20","mapName":"map","mapDisplayName":"Map","battleType":1,"vehicles":{"10":{"name":"Me","team":1,"vehicleType":"usa:A07_T20"},"20":{"name":"HiddenFox","fakeName":"HiddenFox","team":2,"vehicleType":"usa:A07_T20"},"30":{"name":"Friend","team":1,"vehicleType":"usa:A07_T20"},"40":{"name":"EnemyTwo","team":2,"vehicleType":"usa:A07_T20"}}});
-        let result = serde_json::json!([{"vehicles":{"10":[{"health":123,"damageDealt":500,"kills":1,"mileage":300}],"20":[{"accountDBID":77,"health":0,"damageDealt":200,"kills":0,"mileage":600}]},"players":{"77":{"name":"HiddenFox","realName":"Enemy","team":2}},"internalOnly":"raw-secret"}]);
+        let result = serde_json::json!([{"vehicles":{"10":[{"health":123,"damageDealt":500,"kills":1,"mileage":300}],"20":[{"accountDBID":77,"health":0,"damageDealt":200,"kills":0,"xp":321,"mileage":600}]},"players":{"77":{"name":"HiddenFox","realName":"Enemy","team":2}},"internalOnly":"raw-secret"}]);
         let battle = wot_insights::replay::from_json(
             &header,
             Some(&result),
@@ -1038,7 +965,7 @@ mod tests {
         for size in [egui::vec2(1000., 620.), egui::vec2(1280., 820.)] {
             for search in ["", "enemy", "hiddenfox"] {
                 let mut state = State {
-                    tab: 2,
+                    tab: Tab::Participants,
                     search: search.into(),
                     document: Some(Document {
                         source: "test".into(),
@@ -1068,7 +995,8 @@ mod tests {
                     })
                     .collect::<Vec<_>>()
                     .join(" ");
-                assert!(text.contains("Überlebt"));
+                assert!(text.contains("Basis-XP"));
+                assert!(text.contains("321"));
                 assert!(text.contains("Enemy"));
                 assert!(text.contains("HiddenFox"));
                 assert!(text.contains("Klartextname"));
@@ -1104,10 +1032,10 @@ mod tests {
             original_size: 0,
             blocks: vec![
                 serde_json::json!({"playerName":"Me","vehicles":{"1":{"name":"Me","team":1,"vehicleType":"usa:A07_T20"},"2":{"name":"Friend","team":1,"vehicleType":"usa:A07_T20"},"3":{"name":"EnemyA","team":2,"vehicleType":"usa:A07_T20"},"4":{"name":"EnemyB","team":2,"vehicleType":"usa:A07_T20"}}}),
-                serde_json::json!([{"vehicles":{"1":[{"damageDealt":500,"health":100}],"2":[{"damageDealt":50,"health":0}],"3":[{"damageDealt":200,"health":0}],"4":[{"damageDealt":900,"health":100}]}}]),
+                serde_json::json!([{"vehicles":{"1":[{"damageDealt":500,"xp":80,"health":100}],"2":[{"damageDealt":50,"xp":0,"health":0}],"3":[{"damageDealt":200,"xp":100,"health":0}],"4":[{"damageDealt":900,"health":100}]}}]),
             ],
         };
-        for column in 0..9 {
+        for column in 0..10 {
             for descending in [false, true] {
                 let mut sorting = ParticipantSort { column, descending };
                 let ctx = egui::Context::default();
@@ -1151,6 +1079,16 @@ mod tests {
                         names,
                         if descending {
                             vec!["Me", "Friend", "EnemyB", "EnemyA"]
+                        } else {
+                            vec!["Friend", "Me", "EnemyA", "EnemyB"]
+                        }
+                    );
+                }
+                if column == 7 {
+                    assert_eq!(
+                        names,
+                        if descending {
+                            vec!["Me", "Friend", "EnemyA", "EnemyB"]
                         } else {
                             vec!["Friend", "Me", "EnemyA", "EnemyB"]
                         }

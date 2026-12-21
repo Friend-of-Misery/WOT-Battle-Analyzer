@@ -33,14 +33,17 @@ pub(super) fn tank_table(
     sorting: &mut Sorting,
 ) {
     let previous_mode = prefs.tank_mode;
-    ui.horizontal(|ui| {
-        ui.selectable_value(
-            &mut prefs.tank_mode,
-            0,
-            crate::i18n::widget("Leistung & Verdienst"),
-        );
-        ui.selectable_value(&mut prefs.tank_mode, 1, crate::i18n::widget("Schussdaten"));
+    surface(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.selectable_value(
+                &mut prefs.tank_mode,
+                0,
+                crate::i18n::widget("Leistung & Verdienst"),
+            );
+            ui.selectable_value(&mut prefs.tank_mode, 1, crate::i18n::widget("Schussdaten"));
+        });
     });
+    ui.add_space(8.);
     if previous_mode != prefs.tank_mode {
         sorting.column = if prefs.tank_mode == 1 {
             Sort::HitRate

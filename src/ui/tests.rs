@@ -42,10 +42,11 @@ fn every_view_renders_with_data_at_supported_window_sizes() {
     Store::open(&temp.path().join("stats.db")).unwrap();
     for size in [Vec2::new(1000., 620.), Vec2::new(1280., 820.)] {
         for (code, _) in crate::i18n::LANGUAGES {
-            for view in 0..12 {
+            for view in 0..VIEWS.len() {
                 let ctx = egui::Context::default();
                 configure(&ctx);
                 let mut app = App {
+                    logo: None,
                     preferences: Preferences {
                         view,
                         language: code.to_string(),
@@ -82,6 +83,7 @@ fn every_view_renders_with_data_at_supported_window_sizes() {
                     page: 0,
                     selected: (view == 2).then(|| sample().key),
                     details: Default::default(),
+                    match_view: Default::default(),
                     cleanup_candidates: Vec::new(),
                     cleanup_folder: String::new(),
                     cleanup_confirmed: false,
@@ -108,6 +110,17 @@ fn every_view_renders_with_data_at_supported_window_sizes() {
     }
 }
 
+#[test]
+fn navigation_groups_cover_every_view_once() {
+    let mut seen = vec![false; VIEWS.len()];
+    for (_, views) in NAV {
+        for view in *views {
+            assert!(!seen[*view], "view {view} is listed twice");
+            seen[*view] = true;
+        }
+    }
+    assert!(seen.iter().all(|seen| *seen));
+}
 #[test]
 fn old_settings_default_to_german_and_reject_unknown_languages() {
     let temp = tempfile::tempdir().unwrap();

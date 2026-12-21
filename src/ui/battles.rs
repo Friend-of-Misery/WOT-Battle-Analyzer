@@ -56,6 +56,7 @@ pub(super) fn battle_table(
     });
     let pages = rows.len().div_ceil(100).max(1);
     *page = (*page).min(pages - 1);
+    surface(ui, |ui| {
     ui.horizontal_wrapped(|ui| {
         ui.menu_button(crate::i18n::widget("Spalten"), |ui| {
             ui.checkbox(&mut columns.assist, crate::i18n::widget("Assist"));
@@ -98,6 +99,8 @@ pub(super) fn battle_table(
         }
         ui.weak(crate::i18n::rich("Gefechtsdatum anklicken für Details."));
     });
+    });
+    ui.add_space(8.);
     egui::ScrollArea::both().show(ui, |ui| {
         egui::Grid::new("battle_table")
             .striped(true)
@@ -195,7 +198,7 @@ pub(super) fn battle_table(
             });
     });
 }
-pub(super) fn battle_details(ui: &mut egui::Ui, b: &Battle) {
+pub(super) fn battle_details(ui: &mut egui::Ui, b: &Battle, total_xp: Option<i64>) {
     ui.heading(crate::i18n::rich(tank_name(&b.tank)));
     ui.label(wot_insights::tr_format!(
         "{} · {} · {}",
@@ -221,6 +224,7 @@ pub(super) fn battle_details(ui: &mut egui::Ui, b: &Battle) {
                 ("Assist", integer(b.assist)),
                 ("Abschüsse", integer(b.kills)),
                 ("Basis-XP", integer(b.base_xp)),
+                ("Erfahrung gesamt", integer(total_xp)),
                 ("Credits brutto", integer(b.credits)),
                 ("Schüsse", integer(b.shots)),
                 ("Direkte Gegnertreffer", integer(b.hits)),

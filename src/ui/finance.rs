@@ -43,9 +43,9 @@ pub(super) fn profit_metric(
 }
 pub(super) fn finance_amount(ui: &mut egui::Ui, amount: Option<f64>, large: bool) {
     let color = match amount {
-        Some(n) if n < 0. => Color32::from_rgb(180, 25, 25),
-        Some(_) => Color32::BLACK,
-        None => Color32::from_gray(90),
+        Some(n) if n < 0. => RED,
+        Some(_) => TEXT,
+        None => MUTED,
     };
     ui.label(crate::i18n::widget(
         RichText::new(crate::i18n::text(money(amount)))
@@ -80,7 +80,7 @@ pub(super) fn finance_component(
                     money(Some(metric.count as f64))
                 ))
                 .small()
-                .color(Color32::from_gray(85)),
+                .color(MUTED),
             ));
         }
     });
@@ -94,14 +94,7 @@ pub(super) fn finance_view(
 ) {
     let e = &total.economy;
     ui.label(wot_insights::tr_format!("Alle Beträge in Credits · {} einberechnete Gefechte · {} Endergebnisse im aktuellen Filter", money(Some(e.net.count as f64)), money(Some(total.known_results as f64))));
-    egui::Frame::new()
-        .fill(Color32::from_rgb(245, 246, 248))
-        .stroke(Stroke::new(1_f32, Color32::from_gray(190)))
-        .corner_radius(6.)
-        .inner_margin(12.)
-        .show(ui, |ui| {
-            ui.scope(|ui| {
-                ui.visuals_mut().override_text_color = Some(Color32::BLACK);
+    surface(ui, |ui| {
                 let detail_width = (ui.available_width() - 185. - 150. - 56.).max(260.);
                 egui::Grid::new("finance_summary")
                     .num_columns(3)
@@ -151,10 +144,11 @@ pub(super) fn finance_view(
                             ui.end_row();
                         }
                     });
-            });
-        });
+    });
     ui.weak(crate::i18n::rich("Boni können eine abweichende Zahl bekannter Gefechte haben. Aufgabencredits werden vom Replay gemeinsam gemeldet; Tagesaufgaben und andere Missionen sind hier nicht getrennt."));
     let old_basis = prefs.finance_basis;
+    ui.add_space(8.);
+    surface(ui, |ui| {
     ui.horizontal_wrapped(|ui| {
         ui.selectable_value(
             &mut prefs.finance_mode,
@@ -187,6 +181,8 @@ pub(super) fn finance_view(
         ui.label(crate::i18n::widget("Mind. Abrechnungen"));
         ui.add(egui::DragValue::new(&mut prefs.finance_minimum).range(1..=500));
     });
+    });
+    ui.add_space(8.);
     if prefs.finance_basis != old_basis {
         sorting.column = [Sort::Net, Sort::CleanNet, Sort::UnboostedNet][prefs.finance_basis];
         sorting.descending = true;

@@ -3633,8 +3633,22 @@
   "Erfahrung & Kontoboni": {
     "en": "Experience and account bonuses"
   },
+  "Erfahrung & Verdienst": {
+    "en": "Experience and earnings"
+  },
   "Erfahrung gesamt": {
-    "en": "Total experience"
+    "en": "Total experience",
+    "es": "Experiencia total",
+    "pl": "Łączne doświadczenie",
+    "fr": "Expérience totale",
+    "cs": "Celkové zkušenosti",
+    "uk": "Загальний досвід",
+    "ru": "Общий опыт",
+    "it": "Esperienza totale",
+    "tr": "Toplam deneyim",
+    "pt": "Experiência total",
+    "hu": "Összes tapasztalat",
+    "ro": "Experiență totală"
   },
   "Eroberungspunkte": {
     "en": "Capture points"
@@ -4411,5 +4425,200 @@
     "pt": "Não há catálogo de nomes para o idioma selecionado. É usado o idioma alternativo indicado.",
     "hu": "A választott nyelvhez nincs járműnévkatalógus. A jelzett helyettesítő nyelvet használjuk.",
     "ro": "Nu există catalog de nume pentru limba aleasă. Se folosește limba alternativă indicată."
+  },
+  "Eigener Zeitraum": {
+    "en": "Custom date range",
+    "es": "Intervalo personalizado",
+    "pl": "Własny zakres dat",
+    "fr": "Période personnalisée",
+    "cs": "Vlastní období",
+    "uk": "Власний період",
+    "ru": "Произвольный период",
+    "it": "Intervallo personalizzato",
+    "tr": "Özel tarih aralığı",
+    "pt": "Período personalizado",
+    "hu": "Egyéni időszak",
+    "ro": "Interval personalizat"
+  },
+  "Von": {
+    "en": "From",
+    "es": "Desde",
+    "pl": "Od",
+    "fr": "Du",
+    "cs": "Od",
+    "uk": "Від",
+    "ru": "С",
+    "it": "Dal",
+    "tr": "Başlangıç",
+    "pt": "De",
+    "hu": "Kezdőnap",
+    "ro": "De la"
+  },
+  "Bis": {
+    "en": "To",
+    "es": "Hasta",
+    "pl": "Do",
+    "fr": "Au",
+    "cs": "Do",
+    "uk": "До",
+    "ru": "По",
+    "it": "Al",
+    "tr": "Bitiş",
+    "pt": "Até",
+    "hu": "Zárónap",
+    "ro": "Până la"
+  },
+  "TT.MM.JJJJ": {
+    "en": "YYYY-MM-DD",
+    "es": "DD.MM.AAAA",
+    "pl": "DD.MM.RRRR",
+    "fr": "JJ.MM.AAAA",
+    "cs": "DD.MM.RRRR",
+    "uk": "ДД.ММ.РРРР",
+    "ru": "ДД.ММ.ГГГГ",
+    "it": "GG.MM.AAAA",
+    "tr": "GG.AA.YYYY",
+    "pt": "DD.MM.AAAA",
+    "hu": "YYYY-MM-DD",
+    "ro": "ZZ.LL.AAAA"
+  },
+  "Gültige Daten eingeben. Von muss vor oder am Bis-Datum liegen.": {
+    "en": "Enter valid dates. The start date must be on or before the end date.",
+    "es": "Introduce fechas válidas. La fecha inicial debe ser anterior o igual a la final.",
+    "pl": "Wpisz prawidłowe daty. Data początkowa nie może być późniejsza niż końcowa.",
+    "fr": "Saisissez des dates valides. La date de début doit précéder ou être égale à la date de fin.",
+    "cs": "Zadejte platná data. Počáteční datum nesmí být pozdější než koncové.",
+    "uk": "Введіть дійсні дати. Початкова дата має бути не пізнішою за кінцеву.",
+    "ru": "Введите действительные даты. Дата начала должна быть не позже даты окончания.",
+    "it": "Inserisci date valide. La data di inizio deve precedere o coincidere con quella di fine.",
+    "tr": "Geçerli tarihler girin. Başlangıç tarihi bitiş tarihinden sonra olamaz.",
+    "pt": "Introduza datas válidas. A data inicial deve ser anterior ou igual à data final.",
+    "hu": "Adj meg érvényes dátumokat. A kezdőnap nem lehet későbbi a zárónapnál.",
+    "ro": "Introdu date valide. Data de început trebuie să fie anterioară sau egală cu data de sfârșit."
+  },
+  "Kalender": {
+    "en": "Calendar",
+    "es": "Calendario",
+    "pl": "Kalendarz",
+    "fr": "Calendrier",
+    "cs": "Kalendář",
+    "uk": "Календар",
+    "ru": "Календарь",
+    "it": "Calendario",
+    "tr": "Takvim",
+    "pt": "Calendário",
+    "hu": "Naptár",
+    "ro": "Calendar"
+  }
+,
+  "Gefechtsauswertung": {
+    "en": "Battle analysis"
+  },
+  "Gefechte nach Gefechtsstufe": {
+    "en": "Battles by battle tier"
+  },
+  "Gefechtsstufe": {
+    "en": "Battle tier"
+  },
+  "Gleiche Stufe": {
+    "en": "Same tier"
+  },
+  "Ø Dauer": {
+    "en": "Avg. duration"
+  },
+  "Einzelgefechte": {
+    "en": "Individual battles"
+  },
+  "Stufenabstand": {
+    "en": "Tier difference"
+  },
+  "Endstand": {
+    "en": "Final score"
+  },
+  "Gefechtsauswertung wird geladen …": {
+    "en": "Loading battle analysis …"
+  },
+  "Alle Gefechtsstufen": {
+    "en": "All battle tiers"
+  },
+  "Die Abstände beziehen sich auf deinen Panzer und zeigen die niedrigste und höchste Fahrzeugstufe im Gefecht. Ein Gefecht mit niedrigeren und höheren Stufen zählt in beiden Spalten.": {
+    "en": "The differences compare the lowest and highest vehicle tiers in the battle to your tank. A battle with both lower and higher tiers counts in both columns."
+  },
+  "Endstand nach zerstörten Fahrzeugen aus Sicht deines Teams. Fehlende Werte erscheinen als „–“.": {
+    "en": "The final score counts destroyed vehicles from your team's perspective. Missing values appear as “–”."
+  },
+  "Klicke auf eine Gefechtsstufe oder eine Zahl unter einem Stufenabstand, um die Panzerstatistik zu sehen.": {
+    "en": "Click a battle tier or a count under a tier difference to see the breakdown by tank."
+  },
+  "Alle Gefechte anzeigen": {
+    "en": "Show all battles"
+  },
+  "Keine Gefechte für diese Auswahl.": {
+    "en": "No battles for this selection."
+  },
+  "Endstände nach Häufigkeit": {
+    "en": "Final scores by frequency"
+  },
+  "Fahrzeugstufen im Gefecht": {
+    "en": "Vehicle tiers present in battles"
+  },
+  "Jede vorkommende Fahrzeugstufe zählt einmal pro Gefecht.": {
+    "en": "Each vehicle tier present counts once per battle."
+  },
+  "Auswertung": {
+    "en": "Analysis",
+    "es": "Análisis",
+    "pl": "Analiza",
+    "fr": "Analyse",
+    "cs": "Analýza",
+    "uk": "Аналіз",
+    "ru": "Анализ",
+    "it": "Analisi",
+    "tr": "Analiz",
+    "pt": "Análise",
+    "hu": "Elemzés",
+    "ro": "Analiză"
+  },
+  "Begegnungen": {
+    "en": "Encounters",
+    "es": "Encuentros",
+    "pl": "Spotkania",
+    "fr": "Rencontres",
+    "cs": "Setkání",
+    "uk": "Зустрічі",
+    "ru": "Встречи",
+    "it": "Incontri",
+    "tr": "Karşılaşmalar",
+    "pt": "Encontros",
+    "hu": "Találkozások",
+    "ro": "Întâlniri"
+  },
+  "Wirtschaft": {
+    "en": "Economy",
+    "es": "Economía",
+    "pl": "Ekonomia",
+    "fr": "Économie",
+    "cs": "Ekonomika",
+    "uk": "Економіка",
+    "ru": "Экономика",
+    "it": "Economia",
+    "tr": "Ekonomi",
+    "pt": "Economia",
+    "hu": "Gazdaság",
+    "ro": "Economie"
+  },
+  "Verwaltung": {
+    "en": "Manage",
+    "es": "Gestión",
+    "pl": "Zarządzanie",
+    "fr": "Gestion",
+    "cs": "Správa",
+    "uk": "Керування",
+    "ru": "Управление",
+    "it": "Gestione",
+    "tr": "Yönetim",
+    "pt": "Gestão",
+    "hu": "Kezelés",
+    "ro": "Administrare"
   }
 }

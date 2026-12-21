@@ -157,11 +157,6 @@ impl State {
             }
         }
         let mut run = false;
-        ui.heading(crate::i18n::rich(if damage {
-            "Schaden"
-        } else {
-            "Spielersuche"
-        }));
         if damage {
             ui.horizontal(|ui| {
                 run |= ui

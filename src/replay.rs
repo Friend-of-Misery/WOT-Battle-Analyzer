@@ -121,27 +121,13 @@ pub fn from_json(header: &Value, result: Option<&Value>, catalog: &Catalog) -> R
     let Some(result) = result else {
         return Ok(battle);
     };
-    let result = if result.is_array() {
-        &result[0]
-    } else {
-        result
-    };
-    let Some(personal) = result["personal"].as_object() else {
+    let Some((result, stats)) = single_vehicle_result(result) else {
         return Ok(battle);
     };
-    // Multi-vehicle modes need a separate aggregation model; never choose an arbitrary tank.
-    let tanks: Vec<_> = personal
-        .iter()
-        .filter(|(k, _)| k.parse::<u32>().is_ok())
-        .collect();
-    if tanks.len() != 1 {
-        return Ok(battle);
-    }
-    let stats = tanks[0].1;
     let winner = result["common"]["winnerTeam"].as_i64();
     let team = stats["team"]
         .as_i64()
-        .or_else(|| personal.get("avatar").and_then(|a| a["team"].as_i64()));
+        .or_else(|| result["personal"]["avatar"]["team"].as_i64());
     battle.result = match (winner, team) {
         (Some(0), Some(1 | 2)) => Some("draw".into()),
         (Some(w @ (1 | 2)), Some(t @ (1 | 2))) => Some(if w == t { "win" } else { "loss" }.into()),
@@ -164,6 +150,24 @@ pub fn from_json(header: &Value, result: Option<&Value>, catalog: &Catalog) -> R
     battle.explosion_hits = stats["explosionHits"].as_i64().filter(|n| *n >= 0);
     battle.received = stats["damageReceived"].as_i64();
     Ok(battle)
+}
+
+pub fn single_vehicle_result(result: &Value) -> Option<(&Value, &Value)> {
+    let result = if result.is_array() {
+        &result[0]
+    } else {
+        result
+    };
+    let mut vehicles = result["personal"]
+        .as_object()?
+        .iter()
+        .filter(|(key, _)| key.parse::<u32>().is_ok());
+    let (_, stats) = vehicles.next()?;
+    // Multi-vehicle modes need a separate aggregation model.
+    if vehicles.next().is_some() {
+        return None;
+    }
+    Some((result, stats))
 }
 
 #[cfg(test)]

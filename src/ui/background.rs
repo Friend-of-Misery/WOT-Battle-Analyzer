@@ -90,6 +90,7 @@ impl App {
                                 .sort_by(|a, b| b.date.cmp(&a.date).then(a.key.cmp(&b.key)));
                         }
                         if changed {
+                            self.match_view.invalidate();
                             self.damage_view.invalidate();
                             self.player_view.invalidate();
                         }

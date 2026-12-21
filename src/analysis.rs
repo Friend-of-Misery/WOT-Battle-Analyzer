@@ -4,6 +4,8 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const CUSTOM_PERIOD: i64 = -2;
+
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Filter {
@@ -19,7 +21,34 @@ pub struct Filter {
     pub map: String,
     /// 0: all, -1: latest session (gap > 60 minutes), otherwise calendar days.
     pub days: i64,
+    pub date_from: String,
+    pub date_to: String,
     pub favorites_only: bool,
+}
+
+impl Filter {
+    pub fn custom_dates(&self) -> Option<(Option<NaiveDate>, Option<NaiveDate>)> {
+        let parse = |text: &str| {
+            let text = text.trim();
+            if text.is_empty() {
+                return Some(None);
+            }
+            parse_filter_date(text).map(Some)
+        };
+        let from = parse(&self.date_from)?;
+        let to = parse(&self.date_to)?;
+        if matches!((from, to), (Some(from), Some(to)) if from > to) {
+            return None;
+        }
+        Some((from, to))
+    }
+}
+
+pub fn parse_filter_date(text: &str) -> Option<NaiveDate> {
+    let text = text.trim();
+    NaiveDate::parse_from_str(text, "%d.%m.%Y")
+        .or_else(|_| NaiveDate::parse_from_str(text, "%Y-%m-%d"))
+        .ok()
 }
 
 pub fn matches_tank(tank: &str, query: &str) -> bool {
@@ -65,6 +94,26 @@ pub fn filter<'a>(
     favorites: &BTreeSet<String>,
     today: NaiveDate,
 ) -> Vec<&'a Battle> {
+    let (from, to) = if filter.days == CUSTOM_PERIOD {
+        let Some(dates) = filter.custom_dates() else {
+            return Vec::new();
+        };
+        dates
+    } else {
+        (None, None)
+    };
+    let within_dates = |battle: &Battle| {
+        if from.is_none() && to.is_none() {
+            return true;
+        }
+        battle
+            .date
+            .get(..10)
+            .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+            .is_some_and(|date| {
+                from.is_none_or(|from| date >= from) && to.is_none_or(|to| date <= to)
+            })
+    };
     let cutoff = match filter.days {
         -1 => latest_session_start(battles, &filter.player).unwrap_or_default(),
         days if days > 0 => (today - Duration::days(days.min(36500) - 1))
@@ -82,6 +131,7 @@ pub fn filter<'a>(
                 && (filter.tank.is_empty() || b.tank == filter.tank)
                 && (map.is_empty() || b.map.to_lowercase().contains(&map))
                 && (cutoff.is_empty() || b.date >= cutoff)
+                && within_dates(b)
                 && (!filter.favorites_only || favorites.contains(&b.tank))
         })
         .collect();
@@ -159,6 +209,39 @@ mod tests {
             1
         );
     }
+    #[test]
+    fn custom_period_includes_both_days_and_accepts_open_bounds() {
+        let battles = [
+            battle("07.11.2026 23:59:59", "usa-A07_T20", "Me"),
+            battle("08.11.2026 00:00:00", "usa-A07_T20", "Me"),
+            battle("09.11.2026 23:59:59", "usa-A07_T20", "Me"),
+            battle("10.11.2026 00:00:00", "usa-A07_T20", "Me"),
+        ];
+        let mut selection = Filter {
+            days: CUSTOM_PERIOD,
+            date_from: "08.11.2026".into(),
+            date_to: "2026-11-09".into(),
+            ..Default::default()
+        };
+        let today = NaiveDate::from_ymd_opt(2026, 11, 18).unwrap();
+        let run = |selection: &Filter| filter(&battles, selection, &BTreeSet::new(), today);
+        assert_eq!(
+            run(&selection)
+                .iter()
+                .map(|b| b.date.as_str())
+                .collect::<Vec<_>>(),
+            ["2026-11-09 23:59:59", "2026-11-08 00:00:00"]
+        );
+        selection.date_from.clear();
+        assert_eq!(run(&selection).len(), 3);
+        selection.date_from = "10.11.2026".into();
+        assert!(run(&selection).is_empty());
+        selection.date_from = "31.11.2026".into();
+        assert!(run(&selection).is_empty());
+        selection.days = 0;
+        assert_eq!(run(&selection).len(), 4);
+    }
+
     #[test]
     fn period_and_favorites_apply_to_every_view() {
         let battles = vec![

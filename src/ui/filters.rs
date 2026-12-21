@@ -24,7 +24,7 @@ pub(super) fn filters(ui: &mut egui::Ui, battles: &[Battle], prefs: &mut Prefere
             .width(150.)
             .selected_text(crate::i18n::widget(period_label(prefs.filter.days)))
             .show_ui(ui, |ui| {
-                for n in [-1, 1, 7, 30, 90, 0] {
+                for n in [-1, 1, 7, 30, 90, 0, analysis::CUSTOM_PERIOD] {
                     ui.selectable_value(
                         &mut prefs.filter.days,
                         n,
@@ -38,6 +38,50 @@ pub(super) fn filters(ui: &mut egui::Ui, battles: &[Battle], prefs: &mut Prefere
             crate::i18n::widget("★ Favoriten"),
         );
     });
+    if prefs.filter.days == analysis::CUSTOM_PERIOD {
+        ui.horizontal_wrapped(|ui| {
+            for (label, date) in [
+                ("Von", &mut prefs.filter.date_from),
+                ("Bis", &mut prefs.filter.date_to),
+            ] {
+                let label_response = ui.label(crate::i18n::widget(label));
+                ui.add(
+                    egui::TextEdit::singleline(date)
+                        .id_salt(label)
+                        .hint_text(crate::i18n::widget("TT.MM.JJJJ"))
+                        .desired_width(100.),
+                )
+                .labelled_by(label_response.id);
+                let mut selected =
+                    analysis::parse_filter_date(date).unwrap_or_else(|| Local::now().date_naive());
+                let calendar_id = if label == "Von" {
+                    "from_calendar"
+                } else {
+                    "to_calendar"
+                };
+                let response = ui.add(
+                    egui_extras::DatePickerButton::new(&mut selected)
+                        .id_salt(calendar_id)
+                        .format(crate::i18n::text("Kalender")),
+                );
+                if response.labelled_by(label_response.id).changed() {
+                    let format = match crate::i18n::language().as_str() {
+                        "en" | "hu" => "%Y-%m-%d",
+                        _ => "%d.%m.%Y",
+                    };
+                    *date = selected.format(format).to_string();
+                }
+            }
+            if prefs.filter.custom_dates().is_none() {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    crate::i18n::rich(
+                        "Gültige Daten eingeben. Von muss vor oder am Bis-Datum liegen.",
+                    ),
+                );
+            }
+        });
+    }
     ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut prefs.filter.tank_search)
@@ -190,6 +234,7 @@ pub(super) fn set_checkbox(ui: &mut egui::Ui, set: &mut BTreeSet<String>, key: &
 }
 pub(super) fn period_label(days: i64) -> &'static str {
     match days {
+        analysis::CUSTOM_PERIOD => "Eigener Zeitraum",
         -1 => "Letzte Session",
         1 => "Heute",
         7 => "Letzte 7 Tage",

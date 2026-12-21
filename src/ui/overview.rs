@@ -1,25 +1,24 @@
 use super::*;
 pub(super) fn cards(ui: &mut egui::Ui, total: &Summary) {
     ui.horizontal_wrapped(|ui| {
-        for (label, number) in [
-            ("Gefechte", total.count.to_string()),
-            ("Winrate", value(total.winrate(), " %")),
-            ("Ø Schaden", value(total.avg_damage(), "")),
-            ("Ø Assist", value(total.avg_assist(), "")),
-            ("Ø Abschüsse", value(total.avg_kills(), "")),
-            ("Ø Basis-XP", value(total.avg_xp(), "")),
+        ui.spacing_mut().item_spacing = Vec2::new(10., 10.);
+        for (label, number, color) in [
+            ("Gefechte", total.count.to_string(), TEXT),
+            ("Winrate", value(total.winrate(), " %"), wr_color(total.winrate())),
+            ("Ø Schaden", value(total.avg_damage(), ""), TEXT),
+            ("Ø Assist", value(total.avg_assist(), ""), TEXT),
+            ("Ø Abschüsse", value(total.avg_kills(), ""), TEXT),
+            ("Ø Basis-XP", value(total.avg_xp(), ""), TEXT),
         ] {
-            egui::Frame::group(ui.style())
-                .inner_margin(12.)
-                .show(ui, |ui| {
-                    ui.set_min_width(125.);
-                    ui.label(crate::i18n::widget(
-                        RichText::new(crate::i18n::text(label)).color(MUTED),
-                    ));
-                    ui.label(crate::i18n::widget(
-                        RichText::new(crate::i18n::text(number)).size(26.).strong(),
-                    ));
-                });
+            surface(ui, |ui| {
+                ui.set_min_width(132.);
+                ui.label(crate::i18n::widget(
+                    RichText::new(crate::i18n::text(label)).small().color(MUTED),
+                ));
+                ui.label(crate::i18n::widget(
+                    RichText::new(crate::i18n::text(number)).size(26.).strong().color(color),
+                ));
+            });
         }
     });
 }
@@ -49,7 +48,7 @@ pub(super) fn overview(
                 value(a.penetration_rate(), " %")
             ));
         });
-        ui.add_space(10.);
+        ui.add_space(12.);
         ui.columns(3, |columns| {
             gauge(
                 &mut columns[0],
@@ -88,10 +87,15 @@ pub(super) fn overview(
                     .entry(wot_insights::tr_format!("Stufe {}", b.tier))
                     .or_default() += 1;
             }
-            bars(&mut columns[0], "Gefechte nach Klasse", &classes, ACCENT);
-            bars(&mut columns[1], "Gefechte nach Stufe", &tiers, GREEN);
+            surface(&mut columns[0], |ui| {
+                bars(ui, "Gefechte nach Klasse", &classes, ACCENT);
+            });
+            surface(&mut columns[1], |ui| {
+                bars(ui, "Gefechte nach Stufe", &tiers, GREEN);
+            });
         });
         ui.add_space(12.);
+        surface(ui, |ui| {
         ui.heading(crate::i18n::rich("Letzte Spieltage"));
         egui::Grid::new("recent_days")
             .striped(true)
@@ -121,7 +125,9 @@ pub(super) fn overview(
                     ui.end_row();
                 }
             });
+        });
         ui.add_space(12.);
+        surface(ui, |ui| {
         ui.heading(crate::i18n::rich("Zuletzt gespielt"));
         for b in battles.iter().take(5) {
             if ui
@@ -141,6 +147,7 @@ pub(super) fn overview(
                 *selected = Some(b.key.clone());
             }
         }
+        });
     });
 }
 pub(super) fn gauge(
@@ -154,6 +161,8 @@ pub(super) fn gauge(
     let size = Vec2::new(ui.available_width().clamp(120., 380.), 172.);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 8., CARD);
+    painter.rect_stroke(rect, 8., Stroke::new(1_f32, BORDER), egui::StrokeKind::Inside);
     let center = egui::pos2(rect.center().x, rect.bottom() - 35.);
     let radius = (rect.width() / 2. - 23.).clamp(35., 98.);
     let point = |a: f32, r: f32| center + Vec2::new(a.cos(), a.sin()) * r;

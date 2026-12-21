@@ -6,6 +6,7 @@ use wot_insights::i18n;
 mod details_view;
 mod interaction_view;
 mod maps_view;
+mod match_view;
 mod sql_view;
 mod ui;
 use ui::{App, value};
@@ -69,10 +70,13 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
+    let logo = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png"))?;
+    let logo = std::sync::Arc::new(logo);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280., 820.])
-            .with_min_inner_size([1000., 620.]),
+            .with_min_inner_size([1000., 620.])
+            .with_icon(logo.clone()),
         ..Default::default()
     };
     eframe::run_native(
@@ -80,7 +84,17 @@ fn main() -> Result<()> {
         options,
         Box::new(move |cc| {
             ui::configure(&cc.egui_ctx);
-            Ok(Box::new(App::new(game, replays, database)))
+            let texture = cc.egui_ctx.load_texture(
+                "app-logo",
+                egui::ColorImage::from_rgba_unmultiplied(
+                    [logo.width as usize, logo.height as usize],
+                    &logo.rgba,
+                ),
+                egui::TextureOptions::LINEAR,
+            );
+            let mut app = App::new(game, replays, database);
+            app.logo = Some(texture);
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
