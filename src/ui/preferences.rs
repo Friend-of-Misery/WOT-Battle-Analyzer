@@ -9,6 +9,11 @@ pub(super) struct Columns {
     pub(super) net: bool,
     pub(super) shot_details: bool,
     pub(super) received: bool,
+    #[serde(default = "default_true")]
+    pub(super) duration: bool,
+}
+fn default_true() -> bool {
+    true
 }
 impl Default for Columns {
     fn default() -> Self {
@@ -20,6 +25,7 @@ impl Default for Columns {
             net: true,
             shot_details: true,
             received: false,
+            duration: true,
         }
     }
 }
@@ -27,6 +33,7 @@ impl Default for Columns {
 #[serde(default)]
 pub(super) struct Preferences {
     pub(super) language: String,
+    pub(super) player_search: crate::player_search::Search,
     pub(super) font_size: f32,
     pub(super) filter: Filter,
     pub(super) favorites: BTreeSet<String>,
@@ -44,12 +51,24 @@ pub(super) struct Preferences {
     pub(super) finance_minimum: usize,
     pub(super) finance_mode: usize,
     pub(super) tank_mode: usize,
+    #[serde(default = "default_compare_count")]
+    pub(super) compare_count: usize,
+    #[serde(default = "default_platoon_minimum")]
+    pub(super) platoon_minimum: usize,
+    pub(super) open_results_only: bool,
+}
+fn default_compare_count() -> usize {
+    50
+}
+fn default_platoon_minimum() -> usize {
+    15
 }
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             language: "de".into(),
             font_size: 17.,
+            player_search: Default::default(),
             filter: Filter::default(),
             favorites: BTreeSet::new(),
             columns: Columns::default(),
@@ -57,7 +76,7 @@ impl Default for Preferences {
             game_folder: String::new(),
             automatic: true,
             sql_enabled: false,
-            view: 0,
+            view: super::BATTLES_VIEW,
             minimum: 10,
             map_mode: 0,
             map_metric: 0,
@@ -66,6 +85,9 @@ impl Default for Preferences {
             finance_minimum: 5,
             finance_mode: 0,
             tank_mode: 0,
+            compare_count: 50,
+            platoon_minimum: 15,
+            open_results_only: false,
         }
     }
 }
@@ -87,10 +109,12 @@ impl Preferences {
         prefs.finance_basis = prefs.finance_basis.min(2);
         prefs.finance_minimum = prefs.finance_minimum.clamp(1, 500);
         prefs.finance_mode = prefs.finance_mode.min(1);
-        prefs.tank_mode = prefs.tank_mode.min(1);
+        prefs.tank_mode = prefs.tank_mode.min(5);
         prefs.minimum = prefs.minimum.clamp(1, 500);
-        prefs.trend_metric = prefs.trend_metric.min(4);
-        prefs.map_mode = prefs.map_mode.min(1);
+        prefs.compare_count = prefs.compare_count.clamp(5, 500);
+        prefs.platoon_minimum = prefs.platoon_minimum.clamp(1, 500);
+        prefs.trend_metric = prefs.trend_metric.min(5);
+        prefs.map_mode = prefs.map_mode.min(2);
         prefs.map_metric = prefs.map_metric.min(2);
         if !prefs.filter.class.is_empty() {
             prefs

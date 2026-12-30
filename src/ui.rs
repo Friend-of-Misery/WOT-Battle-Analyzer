@@ -18,13 +18,13 @@ use wot_insights::{
 pub(super) const ACCENT: Color32 = Color32::from_rgb(78, 176, 255);
 pub(super) const GREEN: Color32 = Color32::from_rgb(72, 214, 140);
 pub(super) const RED: Color32 = Color32::from_rgb(255, 112, 122);
-pub(super) const CANVAS: Color32 = Color32::from_rgb(18, 21, 27);
-pub(super) const SIDEBAR: Color32 = Color32::from_rgb(13, 16, 21);
-pub(super) const CARD: Color32 = Color32::from_rgb(30, 36, 45);
-pub(super) const BORDER: Color32 = Color32::from_rgb(52, 62, 76);
-const MUTED: Color32 = Color32::from_rgb(168, 180, 196);
-const TEXT: Color32 = Color32::from_rgb(236, 240, 246);
-const VIEWS: [&str; 13] = [
+pub(super) const CANVAS: Color32 = Color32::from_rgb(8, 10, 14);
+pub(super) const SIDEBAR: Color32 = Color32::from_rgb(12, 15, 20);
+pub(super) const CARD: Color32 = Color32::from_rgb(24, 30, 40);
+pub(super) const BORDER: Color32 = Color32::from_rgb(78, 96, 120);
+const MUTED: Color32 = Color32::from_rgb(214, 222, 232);
+const TEXT: Color32 = Color32::WHITE;
+const VIEWS: [&str; 16] = [
     "Übersicht",
     "Panzer",
     "Gefechte",
@@ -38,9 +38,13 @@ const VIEWS: [&str; 13] = [
     "Spielersuche",
     "Info",
     "Gefechtsauswertung",
+    "Sitzung",
+    "Vergleich",
+    "Zug",
 ];
+const BATTLES_VIEW: usize = 2;
 const NAV: &[(&str, &[usize])] = &[
-    ("Auswertung", &[0, 1, 2, 12, 3, 4]),
+    ("Auswertung", &[BATTLES_VIEW, 0, 1, 12, 3, 4, 13, 14, 15]),
     ("Begegnungen", &[9, 10]),
     ("Wirtschaft", &[6]),
     ("Verwaltung", &[7, 8, 5, 11]),
@@ -70,6 +74,7 @@ pub fn configure(ctx: &egui::Context) {
             .insert(0, "Segoe UI".into());
         ctx.set_fonts(fonts);
     }
+    ctx.set_theme(egui::Theme::Dark);
     let mut style = (*ctx.style()).clone();
     style.visuals = egui::Visuals::dark();
     style.visuals.panel_fill = CANVAS;
@@ -77,9 +82,9 @@ pub fn configure(ctx: &egui::Context) {
     style.visuals.window_stroke = Stroke::new(1_f32, BORDER);
     style.visuals.window_corner_radius = egui::CornerRadius::same(8);
     style.visuals.menu_corner_radius = egui::CornerRadius::same(8);
-    style.visuals.extreme_bg_color = Color32::from_rgb(10, 12, 16);
-    style.visuals.faint_bg_color = Color32::from_rgb(36, 43, 54);
-    style.visuals.code_bg_color = Color32::from_rgb(14, 17, 22);
+    style.visuals.extreme_bg_color = Color32::from_rgb(6, 8, 12);
+    style.visuals.faint_bg_color = Color32::from_rgb(32, 40, 52);
+    style.visuals.code_bg_color = Color32::from_rgb(16, 20, 28);
     style.visuals.override_text_color = Some(TEXT);
     style.visuals.weak_text_color = Some(MUTED);
     style.visuals.hyperlink_color = ACCENT;
@@ -95,11 +100,24 @@ pub fn configure(ctx: &egui::Context) {
     ] {
         visuals.corner_radius = radius;
     }
-    style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(38, 45, 56);
+    style.visuals.widgets.noninteractive.fg_stroke.color = TEXT;
+    style.visuals.widgets.inactive.fg_stroke.color = TEXT;
+    style.visuals.widgets.open.fg_stroke.color = TEXT;
+    style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(36, 46, 60);
+    style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(36, 46, 60);
     style.visuals.widgets.inactive.bg_stroke = Stroke::new(1_f32, BORDER);
-    style.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(46, 62, 80);
+    style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(48, 66, 88);
+    style.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(48, 66, 88);
+    style.visuals.widgets.hovered.fg_stroke.color = TEXT;
     style.visuals.widgets.hovered.bg_stroke = Stroke::new(1_f32, ACCENT);
+    style.visuals.widgets.active.bg_fill = Color32::from_rgb(32, 68, 98);
     style.visuals.widgets.active.weak_bg_fill = Color32::from_rgb(32, 68, 98);
+    style.visuals.widgets.active.fg_stroke.color = TEXT;
+    style.visuals.widgets.noninteractive.bg_fill = CARD;
+    style.visuals.widgets.noninteractive.weak_bg_fill = CARD;
+    style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, BORDER);
+    style.visuals.widgets.open = style.visuals.widgets.active;
+    style.visuals.widgets.open.bg_stroke = Stroke::new(1_f32, ACCENT);
     style.spacing.item_spacing = Vec2::new(10., 8.);
     style.spacing.button_padding = Vec2::new(12., 6.);
     ctx.set_style(style);
@@ -140,7 +158,7 @@ fn integer(n: Option<i64>) -> String {
     n.map(|v| money(Some(v as f64)))
         .unwrap_or_else(|| "–".into())
 }
-pub(super) fn tank_name(tank: &str) -> String {
+pub fn tank_name(tank: &str) -> String {
     if let Some(name)=wot_insights::vehicle_names::display(tank,&crate::i18n::language()) {return name;}
     let tank = tank.split_once('-').map(|(_, t)| t).unwrap_or(tank);
     let tank = tank
@@ -149,6 +167,20 @@ pub(super) fn tank_name(tank: &str) -> String {
         .map(|(_, name)| name)
         .unwrap_or(tank);
     tank.replace('_', " ")
+}
+pub(super) fn signed(value: Option<f64>, suffix: &str) -> (String, Color32) {
+    let Some(value) = value else {
+        return ("–".into(), MUTED);
+    };
+    let color = if value > 0.05 {
+        GREEN
+    } else if value < -0.05 {
+        RED
+    } else {
+        MUTED
+    };
+    let sign = if value > 0. { "+" } else { "" };
+    (format!("{sign}{value:.1}{suffix}"), color)
 }
 pub(super) fn surface<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
@@ -232,6 +264,20 @@ enum Sort {
     HitRate,
     PenetrationRate,
     PenetrationPerShot,
+    Duration,
+    Recent,
+    RecentWinrate,
+    RecentDamage,
+    DeltaDamage,
+    DeltaWinrate,
+    Mark,
+    Spot,
+    Track,
+    Stun,
+    Survival,
+    Blocked,
+    Higher,
+    Ammo,
 }
 #[derive(Clone, Copy)]
 struct Sorting {
@@ -482,22 +528,40 @@ impl App {
                 Local::now().date_naive(),
             );
             let total = stats::summarize(filtered.iter().copied());
-            page_header(
-                ui,
-                VIEWS[self.preferences.view],
-                Some(wot_insights::tr_format!(
+            let detail = match self.preferences.view {
+                13 => "Letzte Sitzung, ohne Panzer- oder Datumsfilter".to_string(),
+                14 => wot_insights::tr_format!(
+                    "Letzte {} gegen die {} davor, ohne Datumsfilter",
+                    self.preferences.compare_count,
+                    self.preferences.compare_count
+                ),
+                _ => wot_insights::tr_format!(
                     "{} Gefechte · {} Endergebnisse · {} offen",
                     total.count,
                     total.known_results,
                     total.count - total.known_results
-                )),
-            );
+                ),
+            };
+            page_header(ui, VIEWS[self.preferences.view], Some(detail));
             ui.weak(crate::i18n::rich(
                 "Zufallsgefechte aus deinen gespeicherten Replays – keine vollständige Kontostatistik.",
             ));
             ui.add_space(8.);
             surface(ui, |ui| filters(ui, &self.battles, &mut self.preferences));
             ui.add_space(10.);
+            if self.preferences.view == 13 {
+                session_view(
+                    ui,
+                    &self.battles,
+                    &self.preferences.filter.player,
+                    &mut self.selected,
+                );
+                return;
+            }
+            if self.preferences.view == 14 {
+                compare_view(ui, &self.battles, &mut self.preferences);
+                return;
+            }
             if filtered.is_empty() {
                 ui.label(crate::i18n::widget(
                     "Keine Gefechte für diese Filter. Zeitraum, Favoriten und Datenquelle prüfen.",
@@ -506,11 +570,12 @@ impl App {
             }
             match self.preferences.view {
                 0=>overview(ui,&filtered,&total,&mut self.selected),
-                1=>tank_table(ui,&filtered,&mut self.preferences,&mut self.tank_sort),
+                1=>tank_table(ui,&filtered,&self.battles,&mut self.preferences,&mut self.tank_sort),
                 2 => battle_table(
                     ui,
                     &filtered,
                     &mut self.preferences.columns,
+                    &mut self.preferences.open_results_only,
                     &mut self.battle_sort,
                     &mut self.page,
                     &mut self.selected,
@@ -520,6 +585,7 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             ui.selectable_value(&mut self.preferences.map_mode, 0, crate::i18n::widget("Karte × Klasse"));
                             ui.selectable_value(&mut self.preferences.map_mode, 1, crate::i18n::widget("Karten-Rangliste"));
+                            ui.selectable_value(&mut self.preferences.map_mode, 2, crate::i18n::widget("Karte × Panzer"));
                             ui.separator();
                             ui.label(crate::i18n::widget("Mind. Endergebnisse"));
                             ui.add(egui::DragValue::new(&mut self.preferences.minimum).range(1..=500));
@@ -527,38 +593,27 @@ impl App {
                     });
                     ui.add_space(8.);
                     if self.preferences.map_mode==0{crate::maps_view::heatmap(ui,&filtered,self.preferences.minimum,&mut self.preferences.map_metric);}
-                    else{crate::maps_view::ranking(ui,&filtered,self.preferences.minimum);}
+                    else if self.preferences.map_mode==1{crate::maps_view::ranking(ui,&filtered,self.preferences.minimum);}
+                    else{crate::maps_view::by_tank(ui,&filtered,self.preferences.minimum);}
                 }
                 12=>self.match_view.show(ui,&self.database,&filtered,&mut self.selected),
                 6=>finance_view(ui,&filtered,&total,&mut self.preferences,&mut self.finance_sort),
+                15=>platoon_view(ui,&filtered,&mut self.preferences,&self.database),
                 _=>trend_view(ui,&filtered,&mut self.preferences.trend_metric),
             }
         });
         if let Some(key) = &self.selected {
             if let Some(battle) = self.battles.iter().find(|b| b.key == *key) {
                 self.details.select(&self.database, battle);
-                let mut open = true;
-                egui::Window::new(crate::i18n::widget("Gefechtsdetails"))
-                    .open(&mut open)
-                    .resizable(true)
-                    .default_width(1050.)
-                    .default_height(650.)
-                    .vscroll(true)
-                    .show(ctx, |ui| {
-                        self.details.show(ui, battle);
-                        ui.add_space(12.);
-                        egui::CollapsingHeader::new(crate::i18n::widget(
-                            "Zusammenfassung & Credits-Abrechnung",
-                        ))
-                        .default_open(false)
-                        .show(ui, |ui| battle_details(ui, battle, self.details.total_xp()));
-                    });
-                if !open {
+                self.details.minimized = false;
+                if !self.details.window(ctx, battle, &self.preferences.player_search) {
                     self.selected = None;
                 }
             } else {
                 self.selected = None;
             }
+        } else if self.details.minimized {
+            self.selected = self.details.restore_bar(ctx);
         }
         if self.preferences.filter != previous.filter {
             self.page = 0;
@@ -578,6 +633,7 @@ impl eframe::App for App {
     }
 }
 
+mod detail_window;
 mod preferences;
 use preferences::{Columns, Preferences};
 mod background;
@@ -590,6 +646,9 @@ mod battles;
 use battles::*;
 mod tanks;
 use tanks::*;
+mod tank_modes;
+mod review;
+use review::*;
 mod overview;
 use overview::*;
 mod filters;

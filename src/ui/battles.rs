@@ -26,6 +26,7 @@ pub(super) fn battle_metric(b: &Battle, column: Sort) -> Option<f64> {
         Sort::Shots => b.shots,
         Sort::Hits => b.hits,
         Sort::Penetrations => b.penetrations,
+        Sort::Duration => b.duration_seconds,
         _ => None,
     }
     .map(|v| v as f64)
@@ -34,11 +35,16 @@ pub(super) fn battle_table(
     ui: &mut egui::Ui,
     battles: &[&Battle],
     columns: &mut Columns,
+    open_only: &mut bool,
     sorting: &mut Sorting,
     page: &mut usize,
     selected: &mut Option<String>,
 ) {
-    let mut rows = battles.to_vec();
+    let mut rows: Vec<_> = battles
+        .iter()
+        .copied()
+        .filter(|battle| !*open_only || battle.result.is_none())
+        .collect();
     rows.sort_by(|a, b| {
         let order = match sorting.column {
             Sort::Date => a.date.cmp(&b.date),
@@ -72,7 +78,12 @@ pub(super) fn battle_table(
                 &mut columns.received,
                 crate::i18n::widget("Erhaltener Schaden"),
             );
+            ui.checkbox(&mut columns.duration, crate::i18n::widget("Dauer"));
         });
+        ui.checkbox(
+            open_only,
+            crate::i18n::widget("Nur ohne Endergebnis"),
+        );
         if ui
             .add_enabled(
                 *page > 0,
@@ -101,6 +112,19 @@ pub(super) fn battle_table(
     });
     });
     ui.add_space(8.);
+    if *open_only {
+        ui.weak(crate::i18n::rich(
+            "Diese Replays haben kein Endergebnis. Sie fehlen in Winrate und Durchschnitten, bis das Ergebnis im Replay steht.",
+        ));
+    }
+    if rows.is_empty() {
+        ui.label(crate::i18n::widget(if *open_only {
+            "Im aktuellen Filter gibt es kein Gefecht ohne Endergebnis."
+        } else {
+            "Keine Gefechte für diese Filter."
+        }));
+        return;
+    }
     egui::ScrollArea::both().show(ui, |ui| {
         egui::Grid::new("battle_table")
             .striped(true)
@@ -110,6 +134,9 @@ pub(super) fn battle_table(
                 sorting.heading(ui, "Panzer", Sort::Name);
                 ui.strong(crate::i18n::rich("Karte"));
                 ui.strong(crate::i18n::rich("Ergebnis"));
+                if columns.duration {
+                    sorting.heading(ui, "Dauer", Sort::Duration);
+                }
                 sorting.heading(ui, "Schaden", Sort::Damage);
                 if columns.assist {
                     sorting.heading(ui, "Assist", Sort::Assist);
@@ -158,6 +185,11 @@ pub(super) fn battle_table(
                         },
                         egui::RichText::from(crate::i18n::rich(result_label(b))).strong(),
                     );
+                    if columns.duration {
+                        ui.label(crate::i18n::widget(wot_insights::replay::clock(
+                            b.duration_seconds,
+                        )));
+                    }
                     ui.label(crate::i18n::widget(integer(b.damage)));
                     if columns.assist {
                         ui.label(crate::i18n::widget(integer(b.assist)));
@@ -220,7 +252,24 @@ pub(super) fn battle_details(ui: &mut egui::Ui, b: &Battle, total_xp: Option<i64
                 ),
                 ("Rolle", vehicles::role_label(&b.role).into()),
                 ("Stufe", b.tier.to_string()),
+                ("Dauer", wot_insights::replay::clock(b.duration_seconds)),
                 ("Schaden", integer(b.damage)),
+                ("Sicht-Assist", integer(b.spotting_assist)),
+                ("Ketten-Assist", integer(b.tracking_assist)),
+                ("Betäubungs-Assist", integer(b.stun_assist)),
+                (
+                    "Schaden + max. Assist",
+                    integer(wot_insights::replay::mark_damage(b)),
+                ),
+                ("Geblockt", integer(b.blocked)),
+                (
+                    "Überlebt",
+                    match b.survived {
+                        Some(1) => "Ja".into(),
+                        Some(0) => "Nein".into(),
+                        _ => "–".into(),
+                    },
+                ),
                 ("Assist", integer(b.assist)),
                 ("Abschüsse", integer(b.kills)),
                 ("Basis-XP", integer(b.base_xp)),

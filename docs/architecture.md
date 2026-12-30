@@ -38,6 +38,8 @@ Use a copy when benchmarking migration. Tests cover old schemas, byte-preserved 
 
 Schema 13 ergänzt `battle_participants.survived` (NULL/0/1). Projektionsversion 4 liest die Archive erneut. Überlebt wird aus den verbleibenden Lebenspunkten im Endergebnis ermittelt (`health > 0`). Fehlende Lebenspunkte oder mehrere Ergebnisdatensätze (etwa Respawns) bleiben unbekannt. Der Teilnehmerreiter zeigt ausschließlich eine durchsuchbare Tabelle beider Teams; Rohdaten stehen unter Originaldaten.
 
+Schema 14 ergänzt auf `battles` die eigenen Assists Sicht/Kette/Betäubung, geblockten Schaden, Überleben, Dauer, Schaden gegen höhere/gleiche/tiefere Stufe und erlittenen Schaden nach Gegnerklasse. `battle_platoon` speichert Zugpartner über `prebattleID`. Projektionsversion 5 füllt das beim nächsten Einlesen aus dem vorhandenen Replay-JSON. Fehlende Felder bleiben NULL und zählen nicht als null. `platoon_known` ist NULL, solange die Spielerliste fehlt; 1 mit leerer Partnertabelle ist ein Solo-Gefecht. Ein Goldanteil am Schaden wird nicht berechnet, weil die Geschossart im Replay fehlt. Es gibt keine WN8- oder MoE-Prozentwerte.
+
 Bei einer neuen Projektionsversion werden die bereits dekodierten JSON-Blöcke aus `replay_documents` verwendet, sofern der Erfassungszeitpunkt in `projection_index` zum aktuellen Archiv passt. Die vorhandenen JSON-Blöcke werden dabei nicht neu geschrieben. Nur neue/geänderte Archive oder fehlende bzw. beschädigte JSON-Blöcke benötigen die Archivdekodierung. Der Programmstart lädt zuerst die gespeicherten Gefechte und startet anschließend die automatische Prüfung im Hintergrund.
 
 ### Offizielle Fahrzeugnamen

@@ -4,6 +4,7 @@ pub mod archive;
 pub mod economy;
 pub mod replay;
 pub mod replay_data;
+pub mod review;
 pub mod stats;
 pub mod store;
 pub mod vehicles;

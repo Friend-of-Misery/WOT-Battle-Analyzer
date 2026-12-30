@@ -29,31 +29,43 @@ pub(super) fn tank_metric(row: &TankRow, column: Sort) -> Option<f64> {
 pub(super) fn tank_table(
     ui: &mut egui::Ui,
     battles: &[&Battle],
+    all: &[Battle],
     prefs: &mut Preferences,
     sorting: &mut Sorting,
 ) {
     let previous_mode = prefs.tank_mode;
     surface(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.selectable_value(
-                &mut prefs.tank_mode,
-                0,
-                crate::i18n::widget("Leistung & Verdienst"),
-            );
-            ui.selectable_value(&mut prefs.tank_mode, 1, crate::i18n::widget("Schussdaten"));
+        ui.horizontal_wrapped(|ui| {
+            for (mode, label) in [
+                (0, "Leistung & Verdienst"),
+                (1, "Schussdaten"),
+                (2, "Form"),
+                (3, "Rolle"),
+                (4, "Gegner"),
+                (5, "Munition & Credits"),
+            ] {
+                ui.selectable_value(&mut prefs.tank_mode, mode, crate::i18n::widget(label));
+            }
         });
     });
     ui.add_space(8.);
     if previous_mode != prefs.tank_mode {
-        sorting.column = if prefs.tank_mode == 1 {
-            Sort::HitRate
-        } else {
-            Sort::Battles
+        sorting.column = match prefs.tank_mode {
+            1 => Sort::HitRate,
+            2 => Sort::DeltaDamage,
+            3 => Sort::Mark,
+            4 => Sort::Higher,
+            5 => Sort::Ammo,
+            _ => Sort::Battles,
         };
         sorting.descending = true;
     }
     if prefs.tank_mode == 1 {
         accuracy_tanks(ui, battles, prefs, sorting);
+        return;
+    }
+    if prefs.tank_mode >= 2 {
+        super::tank_modes::show(ui, prefs.tank_mode, battles, all, prefs, sorting);
         return;
     }
     ui.weak(crate::i18n::rich("★ markiert einen Favoriten. Ein Klick auf den Panzernamen öffnet seine Gefechte. Spaltenköpfe sortieren."));

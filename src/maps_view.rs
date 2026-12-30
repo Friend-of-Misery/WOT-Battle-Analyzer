@@ -142,3 +142,64 @@ pub fn ranking(ui: &mut egui::Ui, battles: &[&Battle], minimum: usize) {
             });
     });
 }
+pub fn by_tank(ui: &mut egui::Ui, battles: &[&Battle], minimum: usize) {
+    let mut groups = BTreeMap::<(String, String), Summary>::new();
+    for battle in battles {
+        groups
+            .entry((battle.map.clone(), battle.tank.clone()))
+            .or_default()
+            .add(battle);
+    }
+    let mut rows: Vec<_> = groups
+        .into_iter()
+        .filter(|(_, summary)| summary.known_results >= minimum)
+        .collect();
+    rows.sort_by(|left, right| {
+        right
+            .1
+            .known_results
+            .cmp(&left.1.known_results)
+            .then(
+                right
+                    .1
+                    .winrate()
+                    .partial_cmp(&left.1.winrate())
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
+    ui.weak(crate::i18n::rich("Jede Zeile ist eine Karte mit genau deinem Panzer. Unter der Mindestzahl bleibt die Kombination aus."));
+    if rows.is_empty() {
+        ui.label(crate::i18n::widget(
+            "Noch keine Kombination aus Karte und Panzer erreicht die Mindestzahl.",
+        ));
+        return;
+    }
+    egui::ScrollArea::both().show(ui, |ui| {
+        egui::Grid::new("map_tank")
+            .striped(true)
+            .min_col_width(120.)
+            .show(ui, |ui| {
+                for heading in [
+                    "Karte",
+                    "Panzer",
+                    "Endergebnisse",
+                    "Winrate",
+                    "Ø Schaden",
+                    "Ø Assist",
+                ] {
+                    ui.strong(crate::i18n::rich(heading));
+                }
+                ui.end_row();
+                for ((map, tank), summary) in rows {
+                    ui.label(crate::i18n::widget(map));
+                    ui.label(crate::i18n::widget(crate::ui::tank_name(&tank)))
+                        .on_hover_text(crate::i18n::widget(tank));
+                    ui.strong(crate::i18n::rich(summary.known_results.to_string()));
+                    ui.strong(crate::i18n::rich(value(summary.winrate(), "%")));
+                    ui.strong(crate::i18n::rich(value(summary.avg_damage(), "")));
+                    ui.strong(crate::i18n::rich(value(summary.avg_assist(), "")));
+                    ui.end_row();
+                }
+            });
+    });
+}

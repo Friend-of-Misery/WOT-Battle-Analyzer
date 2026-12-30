@@ -11,15 +11,17 @@ use wot_insights::{
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tab {
     #[default]
-    Overview,
     Participants,
+    Overview,
     OwnValues,
     Original,
 }
 
 #[derive(Default)]
 pub struct State {
-    key: String,
+    pub(crate) key: String,
+    pub(crate) minimized: bool,
+    pub(crate) maximized: bool,
     receiver: Option<mpsc::Receiver<Result<Document>>>,
     document: Option<Document>,
     error: Option<String>,
@@ -69,7 +71,12 @@ impl State {
         stats["xp"].as_i64()
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, battle: &Battle) {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        battle: &Battle,
+        profiles: &crate::player_search::Search,
+    ) {
         ui.heading(crate::i18n::rich(crate::ui::tank_name(&battle.tank)));
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::widget(&battle.map));
@@ -95,8 +102,8 @@ impl State {
         ui.add_space(12.);
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in [
-                (Tab::Overview, "Übersicht"),
                 (Tab::Participants, "Gefecht & Teilnehmer"),
+                (Tab::Overview, "Übersicht"),
                 (Tab::OwnValues, "Eigene Werte"),
                 (Tab::Original, "Originaldaten"),
             ] {
@@ -143,6 +150,12 @@ impl State {
             if ui.button(crate::i18n::widget("Suche leeren")).clicked() {
                 self.search.clear();
             }
+            if self.tab == Tab::Participants {
+                ui.checkbox(
+                    &mut self.participant_sort.group_teams,
+                    crate::i18n::widget("Freund und Feind getrennt halten"),
+                );
+            }
             if self.tab == Tab::Original
                 && ui.button(crate::i18n::widget("JSON kopieren")).clicked()
             {
@@ -164,6 +177,7 @@ impl State {
                 document,
                 &self.search.trim().to_lowercase(),
                 &mut self.participant_sort,
+                profiles,
             );
             return;
         }
@@ -246,6 +260,7 @@ fn overview(ui: &mut egui::Ui, battle: &Battle, total_xp: Option<i64>) {
     ui.columns(4, |columns| {
         for (column, (label, value)) in columns.iter_mut().zip(metrics) {
             egui::Frame::group(column.style())
+                .fill(crate::ui::CARD)
                 .inner_margin(12.)
                 .show(column, |ui| {
                     ui.set_min_width((ui.available_width() - 8.).max(60.));
@@ -265,6 +280,7 @@ fn overview(ui: &mut egui::Ui, battle: &Battle, total_xp: Option<i64>) {
     ui.add_space(14.);
     ui.columns(2, |columns| {
         egui::Frame::group(columns[0].style())
+            .fill(crate::ui::CARD)
             .inner_margin(12.)
             .show(&mut columns[0], |ui| {
                 ui.strong(crate::i18n::rich("Treffer & Überleben"));
@@ -297,6 +313,7 @@ fn overview(ui: &mut egui::Ui, battle: &Battle, total_xp: Option<i64>) {
                 }
             });
         egui::Frame::group(columns[1].style())
+            .fill(crate::ui::CARD)
             .inner_margin(12.)
             .show(&mut columns[1], |ui| {
                 ui.strong(crate::i18n::rich("Credits-Bilanz"));
@@ -355,10 +372,19 @@ fn overview(ui: &mut egui::Ui, battle: &Battle, total_xp: Option<i64>) {
     });
 }
 
-#[derive(Default)]
 struct ParticipantSort {
+    group_teams: bool,
     column: usize,
     descending: bool,
+}
+impl Default for ParticipantSort {
+    fn default() -> Self {
+        Self {
+            group_teams: true,
+            column: 0,
+            descending: false,
+        }
+    }
 }
 impl ParticipantSort {
     fn select(&mut self, column: usize) {
@@ -375,6 +401,7 @@ fn participant_table(
     document: &Document,
     search: &str,
     sorting: &mut ParticipantSort,
+    profiles: &crate::player_search::Search,
 ) {
     let Some(header) = document.blocks.first() else {
         return;
@@ -402,6 +429,7 @@ fn participant_table(
         (team != own_team, team, (*id).clone())
     });
     struct Row {
+        profile: Option<String>,
         shown: String,
         real: String,
         relation: &'static str,
@@ -436,10 +464,11 @@ fn participant_table(
                 sum.checked_add(row[field].as_i64().filter(|v| *v >= 0)?)
             })
         };
-        let player = rows
+        let account = rows
             .first()
-            .and_then(|r| r["accountDBID"].as_i64())
-            .and_then(|id| result.map(|r| &r["players"][id.to_string()]));
+            .and_then(|r| r["accountDBID"].as_u64())
+            .or_else(|| h["accountDBID"].as_u64());
+        let player = account.and_then(|id| result.map(|r| &r["players"][id.to_string()]));
         let shown = player
             .and_then(|p| text(p, "name"))
             .or_else(|| text(h, "fakeName"))
@@ -472,7 +501,21 @@ fn participant_table(
         let assist = total("damageAssistedRadio")
             .and_then(|radio| radio.checked_add(total("damageAssistedTrack")?))
             .and_then(|assist| assist.checked_add(total("damageAssistedStun")?));
+        let own = h["name"].as_str().is_some() && h["name"] == header["playerName"];
+        let profile = if matches!(group, 0 | 1) && !own {
+            let name = if real != "–" {
+                &real
+            } else if text(h, "fakeName").is_some() {
+                ""
+            } else {
+                &shown
+            };
+            profiles.url(name, account)
+        } else {
+            None
+        };
         visible.push(Row {
+            profile,
             shown,
             real,
             relation,
@@ -485,7 +528,7 @@ fn participant_table(
                 total("mileage"),
             ],
             survived: replay_data::survived(records),
-            own: h["name"] == header["playerName"],
+            own,
             group,
             fill,
         });
@@ -510,10 +553,12 @@ fn participant_table(
         } else {
             order
         };
-        a.group
-            .cmp(&b.group)
-            .then(order)
-            .then_with(|| a.shown.cmp(&b.shown))
+        let team_order = if sorting.group_teams {
+            a.group.cmp(&b.group)
+        } else {
+            std::cmp::Ordering::Equal
+        };
+        team_order.then(order).then_with(|| a.shown.cmp(&b.shown))
     });
     let mut stripes = [0usize; 3];
     for row in &mut visible {
@@ -536,7 +581,7 @@ fn participant_table(
                 .spacing([16., 8.])
                 .with_row_color(move |row, _| {
                     if row == 0 {
-                        Some(egui::Color32::from_rgb(52, 60, 71))
+                        Some(crate::ui::SIDEBAR)
                     } else {
                         row_colors.get(row - 1).copied()
                     }
@@ -569,7 +614,7 @@ fn participant_table(
                                 egui::Button::new(
                                     RichText::new(label).strong().color(heading_color),
                                 )
-                                .fill(egui::Color32::from_rgb(40, 49, 61)),
+                                .fill(crate::ui::CARD),
                             )
                             .clicked()
                         {
@@ -577,16 +622,38 @@ fn participant_table(
                         }
                     }
                     ui.end_row();
-                    ui.visuals_mut().override_text_color =
-                        Some(egui::Color32::from_rgb(31, 42, 38));
+                    ui.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
                     for row in visible {
-                        ui.label(if row.own {
-                            RichText::new(&row.shown).strong().underline()
-                        } else {
-                            RichText::new(&row.shown)
-                        });
-                        ui.label(&row.real);
-                        ui.label(crate::i18n::widget(row.relation));
+                        let color = match row.group {
+                            0 => crate::ui::GREEN,
+                            1 => crate::ui::RED,
+                            _ => egui::Color32::WHITE,
+                        };
+                        for name in [&row.shown, &row.real] {
+                            let label = RichText::new(name).color(color);
+                            if let Some(url) = row.profile.as_ref().filter(|_| name != "–") {
+                                if ui
+                                    .add(
+                                        egui::Label::new(label.underline())
+                                            .sense(egui::Sense::click()),
+                                    )
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .on_hover_text(url)
+                                    .clicked()
+                                {
+                                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                                }
+                            } else if row.own && name != "–" {
+                                ui.label(label.strong().underline());
+                            } else {
+                                ui.label(label);
+                            }
+                        }
+                        ui.label(
+                            RichText::new(crate::i18n::text(row.relation))
+                                .strong()
+                                .color(color),
+                        );
                         ui.label(row.tank);
                         for value in row.values {
                             ui.label(
@@ -627,12 +694,12 @@ fn compare_optional<T: Ord>(a: Option<T>, b: Option<T>, descending: bool) -> std
 }
 fn participant_fill(group: usize, darker: bool) -> egui::Color32 {
     match (group, darker) {
-        (0, false) => egui::Color32::from_rgb(222, 245, 226),
-        (0, true) => egui::Color32::from_rgb(199, 231, 205),
-        (1, false) => egui::Color32::from_rgb(252, 227, 227),
-        (1, true) => egui::Color32::from_rgb(241, 204, 204),
-        (_, false) => egui::Color32::from_rgb(237, 239, 242),
-        (_, true) => egui::Color32::from_rgb(217, 221, 227),
+        (0, false) => egui::Color32::from_rgb(22, 52, 38),
+        (0, true) => egui::Color32::from_rgb(28, 66, 48),
+        (1, false) => egui::Color32::from_rgb(62, 30, 36),
+        (1, true) => egui::Color32::from_rgb(78, 36, 44),
+        (_, false) => egui::Color32::from_rgb(32, 38, 48),
+        (_, true) => egui::Color32::from_rgb(40, 48, 60),
     }
 }
 
@@ -954,7 +1021,7 @@ mod tests {
     use super::*;
     #[test]
     fn participant_tab_renders_table_and_filters_without_raw_tree() {
-        let header = serde_json::json!({"dateTime":"10.11.2026 19:00:00","playerID":42,"playerName":"Me","playerVehicle":"usa-A07_T20","mapName":"map","mapDisplayName":"Map","battleType":1,"vehicles":{"10":{"name":"Me","team":1,"vehicleType":"usa:A07_T20"},"20":{"name":"HiddenFox","fakeName":"HiddenFox","team":2,"vehicleType":"usa:A07_T20"},"30":{"name":"Friend","team":1,"vehicleType":"usa:A07_T20"},"40":{"name":"EnemyTwo","team":2,"vehicleType":"usa:A07_T20"}}});
+        let header = serde_json::json!({"dateTime":"10.11.2026 19:00:00","playerID":42,"playerName":"Me","playerVehicle":"usa-A07_T20","mapName":"map","mapDisplayName":"Map","battleType":1,"vehicles":{"10":{"name":"Me","team":1,"vehicleType":"usa:A07_T20"},"20":{"name":"HiddenFox","fakeName":"HiddenFox","team":2,"vehicleType":"usa:A07_T20"},"30":{"name":"Friend","accountDBID":88,"team":1,"vehicleType":"usa:A07_T20"},"40":{"name":"EnemyTwo","team":2,"vehicleType":"usa:A07_T20"}}});
         let result = serde_json::json!([{"vehicles":{"10":[{"health":123,"damageDealt":500,"kills":1,"mileage":300}],"20":[{"accountDBID":77,"health":0,"damageDealt":200,"kills":0,"xp":321,"mileage":600}]},"players":{"77":{"name":"HiddenFox","realName":"Enemy","team":2}},"internalOnly":"raw-secret"}]);
         let battle = wot_insights::replay::from_json(
             &header,
@@ -983,7 +1050,8 @@ mod tests {
                         ..Default::default()
                     },
                     |ctx| {
-                        egui::CentralPanel::default().show(ctx, |ui| state.show(ui, &battle));
+                        egui::CentralPanel::default()
+                            .show(ctx, |ui| state.show(ui, &battle, &Default::default()));
                     },
                 );
                 let text = output
@@ -999,6 +1067,57 @@ mod tests {
                 assert!(text.contains("321"));
                 assert!(text.contains("Enemy"));
                 assert!(text.contains("HiddenFox"));
+                if search.is_empty() {
+                    for maximized in [false, true] {
+                        state.maximized = maximized;
+                        let ctx = egui::Context::default();
+                        crate::ui::configure(&ctx);
+                        let mut frame = |events| {
+                            ctx.run(
+                                egui::RawInput {
+                                    screen_rect: Some(egui::Rect::from_min_size(
+                                        egui::Pos2::ZERO,
+                                        size,
+                                    )),
+                                    events,
+                                    ..Default::default()
+                                },
+                                |ctx| {
+                                    state.window(ctx, &battle, &Default::default());
+                                },
+                            )
+                        };
+                        frame(vec![]);
+                        frame(vec![]);
+                        let output = frame(vec![]);
+                        for (name, expected) in [
+                            ("Friend", "https://en.wot-life.com/eu/player/Friend-88/"),
+                            ("HiddenFox", "https://en.wot-life.com/eu/player/Enemy-77/"),
+                        ] {
+                            let pos = output
+                                .shapes
+                                .iter()
+                                .find_map(|shape| match &shape.shape {
+                                    egui::epaint::Shape::Text(t) if t.galley.job.text == name => {
+                                        Some(t.pos + t.galley.size() * 0.5)
+                                    }
+                                    _ => None,
+                                })
+                                .unwrap();
+                            let button = |pressed| egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            };
+                            frame(vec![egui::Event::PointerMoved(pos), button(true)]);
+                            let click = frame(vec![button(false)]);
+                            assert!(click.platform_output.commands.iter().any(|cmd|
+                            matches!(cmd, egui::OutputCommand::OpenUrl(link) if link.url == expected)
+                        ), "size={size:?}, maximized={maximized}, pos={pos:?}, name={name}");
+                        }
+                    }
+                }
                 assert!(text.contains("Klartextname"));
                 if search.is_empty() {
                     let fills = output
@@ -1009,12 +1128,7 @@ mod tests {
                             _ => None,
                         })
                         .collect::<Vec<_>>();
-                    for rgb in [
-                        [222, 245, 226],
-                        [199, 231, 205],
-                        [252, 227, 227],
-                        [241, 204, 204],
-                    ] {
+                    for rgb in [[22, 52, 38], [28, 66, 48], [62, 30, 36], [78, 36, 44]] {
                         assert!(fills.contains(&egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])));
                     }
                 }
@@ -1035,77 +1149,101 @@ mod tests {
                 serde_json::json!([{"vehicles":{"1":[{"damageDealt":500,"xp":80,"health":100}],"2":[{"damageDealt":50,"xp":0,"health":0}],"3":[{"damageDealt":200,"xp":100,"health":0}],"4":[{"damageDealt":900,"health":100}]}}]),
             ],
         };
-        for column in 0..10 {
-            for descending in [false, true] {
-                let mut sorting = ParticipantSort { column, descending };
-                let ctx = egui::Context::default();
-                crate::ui::configure(&ctx);
-                let mut output = None;
-                // A second frame also verifies the header after grid layout caching.
-                for _ in 0..2 {
-                    output = Some(ctx.run(
-                        egui::RawInput {
-                            screen_rect: Some(egui::Rect::from_min_size(
-                                egui::Pos2::ZERO,
-                                egui::vec2(1600., 800.),
-                            )),
-                            ..Default::default()
-                        },
-                        |ctx| {
-                            egui::CentralPanel::default()
-                                .show(ctx, |ui| participant_table(ui, &document, "", &mut sorting));
-                        },
-                    ));
-                }
-                let output = output.unwrap();
-                let texts: Vec<_> = output
-                    .shapes
-                    .iter()
-                    .filter_map(|s| match &s.shape {
-                        egui::epaint::Shape::Text(t) => Some(t),
-                        _ => None,
-                    })
-                    .collect();
-                let names: Vec<_> = texts
-                    .iter()
-                    .map(|t| t.galley.job.text.as_str())
-                    .filter(|t| ["Me", "Friend", "EnemyA", "EnemyB"].contains(t))
-                    .collect();
-                assert_eq!(names.len(), 4);
-                assert!(names[..2].iter().all(|n| ["Me", "Friend"].contains(n)));
-                assert!(names[2..].iter().all(|n| ["EnemyA", "EnemyB"].contains(n)));
-                if column == 4 {
-                    assert_eq!(
-                        names,
-                        if descending {
-                            vec!["Me", "Friend", "EnemyB", "EnemyA"]
-                        } else {
-                            vec!["Friend", "Me", "EnemyA", "EnemyB"]
-                        }
-                    );
-                }
-                if column == 7 {
-                    assert_eq!(
-                        names,
-                        if descending {
-                            vec!["Me", "Friend", "EnemyA", "EnemyB"]
-                        } else {
-                            vec!["Friend", "Me", "EnemyA", "EnemyB"]
-                        }
-                    );
-                }
-                let heading = texts
-                    .iter()
-                    .find(|t| t.galley.job.text.starts_with("Schaden"))
-                    .unwrap();
-                assert!(
-                    heading
-                        .galley
-                        .job
-                        .sections
+        assert!(ParticipantSort::default().group_teams);
+        for group_teams in [true, false] {
+            for column in 0..10 {
+                for descending in [false, true] {
+                    let mut sorting = ParticipantSort {
+                        column,
+                        descending,
+                        group_teams,
+                    };
+                    let ctx = egui::Context::default();
+                    crate::ui::configure(&ctx);
+                    let mut output = None;
+                    // A second frame also verifies the header after grid layout caching.
+                    for _ in 0..2 {
+                        output = Some(ctx.run(
+                            egui::RawInput {
+                                screen_rect: Some(egui::Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    egui::vec2(1600., 800.),
+                                )),
+                                ..Default::default()
+                            },
+                            |ctx| {
+                                egui::CentralPanel::default().show(ctx, |ui| {
+                                    participant_table(
+                                        ui,
+                                        &document,
+                                        "",
+                                        &mut sorting,
+                                        &Default::default(),
+                                    )
+                                });
+                            },
+                        ));
+                    }
+                    let output = output.unwrap();
+                    let texts: Vec<_> = output
+                        .shapes
                         .iter()
-                        .all(|s| s.format.color == egui::Color32::WHITE)
-                );
+                        .filter_map(|s| match &s.shape {
+                            egui::epaint::Shape::Text(t) => Some(t),
+                            _ => None,
+                        })
+                        .collect();
+                    let names: Vec<_> = texts
+                        .iter()
+                        .map(|t| t.galley.job.text.as_str())
+                        .filter(|t| ["Me", "Friend", "EnemyA", "EnemyB"].contains(t))
+                        .collect();
+                    assert_eq!(names.len(), 4);
+                    if !group_teams {
+                        match (column, descending) {
+                            (4, true) => assert_eq!(names, ["EnemyB", "Me", "EnemyA", "Friend"]),
+                            (4, false) => assert_eq!(names, ["Friend", "EnemyA", "Me", "EnemyB"]),
+                            (7, true) => assert_eq!(names, ["EnemyA", "Me", "Friend", "EnemyB"]),
+                            (7, false) => assert_eq!(names, ["Friend", "Me", "EnemyA", "EnemyB"]),
+                            _ => {}
+                        }
+                        continue;
+                    }
+                    assert!(names[..2].iter().all(|n| ["Me", "Friend"].contains(n)));
+                    assert!(names[2..].iter().all(|n| ["EnemyA", "EnemyB"].contains(n)));
+                    if column == 4 {
+                        assert_eq!(
+                            names,
+                            if descending {
+                                vec!["Me", "Friend", "EnemyB", "EnemyA"]
+                            } else {
+                                vec!["Friend", "Me", "EnemyA", "EnemyB"]
+                            }
+                        );
+                    }
+                    if column == 7 {
+                        assert_eq!(
+                            names,
+                            if descending {
+                                vec!["Me", "Friend", "EnemyA", "EnemyB"]
+                            } else {
+                                vec!["Friend", "Me", "EnemyA", "EnemyB"]
+                            }
+                        );
+                    }
+                    let heading = texts
+                        .iter()
+                        .find(|t| t.galley.job.text.starts_with("Schaden"))
+                        .unwrap();
+                    assert!(
+                        heading
+                            .galley
+                            .job
+                            .sections
+                            .iter()
+                            .all(|s| s.format.color == egui::Color32::WHITE)
+                    );
+                }
             }
         }
         assert_eq!(

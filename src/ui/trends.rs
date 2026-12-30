@@ -5,17 +5,29 @@ pub(super) fn trend_value(summary: &Summary, metric: usize) -> Option<f64> {
         1 => summary.avg_damage(),
         2 => summary.avg_assist(),
         3 => summary.avg_xp(),
-        _ => Some(summary.count as f64),
+        4 => Some(summary.count as f64),
+        5 => summary.avg_mark(),
+        _ => None,
     }
 }
 pub(super) fn trend_view(ui: &mut egui::Ui, battles: &[&Battle], metric: &mut usize) {
-    let labels = ["Winrate", "Ø Schaden", "Ø Assist", "Ø Basis-XP", "Gefechte"];
+    let labels = [
+        "Winrate",
+        "Ø Schaden",
+        "Ø Assist",
+        "Ø Basis-XP",
+        "Gefechte",
+        "Schaden + max. Assist",
+    ];
     ui.horizontal_wrapped(|ui| {
         ui.label(crate::i18n::widget("Tageswerte"));
         for (index, label) in labels.iter().enumerate() {
             ui.selectable_value(metric, index, crate::i18n::widget(*label));
         }
     });
+    if *metric == 5 {
+        ui.weak(crate::i18n::rich("Schaden plus der höchste Wert aus Sicht, Kette und Betäubung. Die Summe der drei Assists wird nicht verwendet. Das ist kein MoE-Prozent: erwartete Serverwerte liegen nicht vor. Fehlt einer der drei Assists, bleibt das Gefecht außen vor."));
+    }
     let days = analysis::days(battles);
     let points: Vec<_> = days
         .iter()
@@ -42,7 +54,7 @@ pub(super) fn trend_view(ui: &mut egui::Ui, battles: &[&Battle], metric: &mut us
         rect.max - Vec2::new(24., 42.),
     );
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 5., Color32::from_rgb(23, 26, 31));
+    painter.rect_filled(rect, 5., CARD);
     for i in 0..=4 {
         let fraction = i as f32 / 4.;
         let y = plot.bottom() - plot.height() * fraction;

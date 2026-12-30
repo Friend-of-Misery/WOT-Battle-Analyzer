@@ -19,6 +19,7 @@ A World of Tanks statistics tracker for Windows, created by **Friend of Misery**
 ## Features
 
 - Overview of win rate, damage, assistance, and battle history.
+- Tank form, role value, opponent tier and class, ammunition cost, map-by-tank results, session review, two-period comparison, and platoon partners.
 - Statistics by tank, class, tier, map, and date range.
 - Battle details, credit balance, shot statistics, and player search.
 - Automatic replay import, local archive, and custom SQL queries.

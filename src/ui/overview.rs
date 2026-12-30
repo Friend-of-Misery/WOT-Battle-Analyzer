@@ -171,7 +171,7 @@ pub(super) fn gauge(
         let b = std::f32::consts::PI + std::f32::consts::PI * (index + 1) as f32 / 40.;
         painter.line_segment(
             [point(a, radius), point(b, radius)],
-            Stroke::new(5_f32, Color32::from_gray(65)),
+            Stroke::new(5_f32, Color32::from_rgb(58, 70, 86)),
         );
     }
     for index in 0..=8 {

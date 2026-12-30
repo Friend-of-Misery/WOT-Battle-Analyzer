@@ -1,4 +1,26 @@
 {
+  "Schließen": {"en": "Close"},
+  "Minimieren": {"en": "Minimize"},
+  "Maximieren": {"en": "Maximize"},
+  "Wiederherstellen": {"en": "Restore"},
+  "Freund und Feind getrennt halten": {
+    "en": "Keep allies and enemies separate",
+    "es": "Separar aliados y enemigos",
+    "pl": "Oddziel sojuszników od przeciwników",
+    "fr": "Séparer les alliés et les ennemis",
+    "cs": "Oddělit spojence a nepřátele",
+    "uk": "Розділяти союзників і супротивників",
+    "ru": "Разделять союзников и противников",
+    "it": "Separa alleati e nemici",
+    "tr": "Müttefikleri ve düşmanları ayrı tut",
+    "pt": "Separar aliados e inimigos",
+    "hu": "Szövetségesek és ellenfelek különválasztása",
+    "ro": "Separă aliații de inamici"
+  },
+  "Spielersuche für beide Teams": {"en": "Player lookup for both teams"},
+  "Eigene URL": {"en": "Custom URL"},
+  "Ungültige Profil-URL": {"en": "Invalid profile URL"},
+  "Aus": {"en": "Off"},
   "Übersicht": {
     "en": "Overview",
     "es": "Resumen",

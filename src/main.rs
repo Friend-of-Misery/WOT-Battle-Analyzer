@@ -7,6 +7,7 @@ mod details_view;
 mod interaction_view;
 mod maps_view;
 mod match_view;
+mod player_search;
 mod sql_view;
 mod ui;
 use ui::{App, value};

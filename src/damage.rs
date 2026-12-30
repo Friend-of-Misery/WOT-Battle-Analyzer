@@ -1,5 +1,6 @@
 //! Indexed projections of archived JSON into the common relational schema.
 use crate::{archive, replay_data, vehicles::Catalog};
+const PROJECTION_VERSION: i64 = 5;
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use serde_json::Value;
@@ -207,6 +208,19 @@ fn project(db: &Connection, doc: &replay_data::Document, catalog: &Catalog) -> R
             }
         }
     }
+    db.execute(
+        "UPDATE battles SET platoon_known=?2 WHERE battle_id=?1",
+        params![key, battle.platoon.is_some().then_some(1i64)],
+    )?;
+    db.execute("DELETE FROM battle_platoon WHERE battle_id=?1", [&key])?;
+    if let Some(partners) = &battle.platoon {
+        for partner in partners {
+            db.execute(
+                "INSERT INTO battle_platoon(battle_id,partner_account_id) VALUES (?1,?2)",
+                params![key, partner],
+            )?;
+        }
+    }
     Ok(())
 }
 // Reuse the decoded JSON only when it belongs to the current archive revision.
@@ -245,7 +259,7 @@ fn indexed_document(
 pub fn backfill(db: &Connection, catalog: &Catalog) -> Result<(Vec<String>, Vec<String>)> {
     let transaction = db.unchecked_transaction()?;
     let pending = {
-        let mut stmt=db.prepare("SELECT a.path,a.captured_at FROM replay_archives a LEFT JOIN projection_index i ON i.replay_path=a.path WHERE i.version IS NULL OR i.version<>4 OR i.captured_at<>a.captured_at")?;
+        let mut stmt=db.prepare(&format!("SELECT a.path,a.captured_at FROM replay_archives a LEFT JOIN projection_index i ON i.replay_path=a.path WHERE i.version IS NULL OR i.version<>{PROJECTION_VERSION} OR i.captured_at<>a.captured_at"))?;
         stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?
     };
@@ -266,7 +280,7 @@ pub fn backfill(db: &Connection, catalog: &Catalog) -> Result<(Vec<String>, Vec<
                     Ok(doc) => doc,
                     Err(_) => {
                         // The original bytes remain archived even for unreadable formats.
-                        db.execute("INSERT INTO projection_index VALUES (?1,?2,4) ON CONFLICT(replay_path) DO UPDATE SET captured_at=excluded.captured_at,version=excluded.version",params![path,captured])?;
+                        db.execute("INSERT INTO projection_index VALUES (?1,?2,?3) ON CONFLICT(replay_path) DO UPDATE SET captured_at=excluded.captured_at,version=excluded.version",params![path,captured,PROJECTION_VERSION])?;
                         return Ok(());
                     }
                 };
@@ -285,7 +299,7 @@ pub fn backfill(db: &Connection, catalog: &Catalog) -> Result<(Vec<String>, Vec<
                     changed.push(key);
                 }
             }
-            db.execute("INSERT INTO projection_index VALUES (?1,?2,4) ON CONFLICT(replay_path) DO UPDATE SET captured_at=excluded.captured_at,version=excluded.version",params![path,captured])?;
+            db.execute("INSERT INTO projection_index VALUES (?1,?2,?3) ON CONFLICT(replay_path) DO UPDATE SET captured_at=excluded.captured_at,version=excluded.version",params![path,captured,PROJECTION_VERSION])?;
             Ok(())
         })();
         if let Err(e) = result {

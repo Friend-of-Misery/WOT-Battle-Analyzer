@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-const VERSION: i64 = 13;
+const VERSION: i64 = 14;
 pub fn archive_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(
         "{}.archive.db",
@@ -132,6 +132,7 @@ pub fn initialize(db: &Connection) -> Result<()> {
         "v_schaden_ausgehend",
         "v_spieler_gefechte",
         "battle_json",
+        "zug_partner",
         "spieler",
         "gefecht_teilnehmer",
         "schaden_eingehend",
@@ -176,6 +177,28 @@ pub fn initialize(db: &Connection) -> Result<()> {
         db.execute_batch(
             "ALTER TABLE battle_participants ADD COLUMN survived INTEGER CHECK(survived IN (0,1))",
         )?;
+    }
+    let battle_columns = columns(db, "battles")?;
+    for column in [
+        "spotting_assist",
+        "tracking_assist",
+        "stun_assist",
+        "blocked",
+        "survived",
+        "duration_seconds",
+        "damage_higher",
+        "damage_same",
+        "damage_lower",
+        "incoming_light",
+        "incoming_medium",
+        "incoming_heavy",
+        "incoming_at",
+        "incoming_spg",
+        "platoon_known",
+    ] {
+        if !battle_columns.iter().any(|name| name == column) {
+            db.execute_batch(&format!("ALTER TABLE battles ADD COLUMN {column} INTEGER"))?;
+        }
     }
     if legacy {
         let mut q = db.prepare("SELECT payload FROM legacy_battles")?;

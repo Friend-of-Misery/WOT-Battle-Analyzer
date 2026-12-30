@@ -19,6 +19,8 @@ impl App {
                 ui.label(wot_insights::tr_format!("Fahrzeugnamen: {name}"));
                 if source!=self.preferences.language {ui.weak(crate::i18n::rich("Für die gewählte App-Sprache fehlt ein Fahrzeugnamen-Katalog. Die angezeigte Ersatzsprache wird verwendet."));}
             }
+            self.preferences.player_search.settings(ui);
+            ui.separator();
             ui.heading(crate::i18n::rich("Datenquelle & Erfassung"));
             ui.checkbox(&mut self.preferences.sql_enabled,crate::i18n::widget("SQL-Reiter für eigene Abfragen anzeigen"));
             ui.label(crate::i18n::widget("WoT-Installationsordner"));ui.text_edit_singleline(&mut self.preferences.game_folder);

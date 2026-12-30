@@ -2,7 +2,7 @@ use crate::{battle_record, migrations, replay::Battle, vehicles::Catalog};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, params};
 use std::{collections::BTreeSet, fs, path::Path};
-const PARSER_VERSION: i64 = 3;
+const PARSER_VERSION: i64 = 4;
 pub struct Store {
     connection: Connection,
 }
